@@ -71,6 +71,38 @@
       "surface": "a dark warm espresso-toned stone slab",
       "props": "a handful of roasted coffee beans and a curl of dark chocolate shavings",
       "light": "low raking golden light with deep soft shadows"
+    },
+    {
+      "id": "plaster-hanger",
+      "label": "Plaster wall hanger",
+      "surface": "a warm off-white plaster wall",
+      "props": "a plain wooden clothing rail at the top edge and a small dried-grass vase at the far left",
+      "light": "soft window light from the left with a gentle falloff",
+      "staging": "hanging"
+    },
+    {
+      "id": "studio-rail",
+      "label": "Studio rail",
+      "surface": "a seamless mid-grey studio backdrop",
+      "props": "a matte black clothing rail and no other objects",
+      "light": "one large soft key light from the front right, clean and even",
+      "staging": "hanging"
+    },
+    {
+      "id": "concrete-flat-lay",
+      "label": "Concrete flat lay",
+      "surface": "raw light-grey concrete",
+      "props": "a folded cap and a pair of sunglasses near the corners",
+      "light": "even overhead daylight with soft natural shadows",
+      "staging": "flat"
+    },
+    {
+      "id": "oak-flat-lay",
+      "label": "Oak floor flat lay",
+      "surface": "pale oak floorboards",
+      "props": "a pair of white sneakers and a small potted plant at the edges",
+      "light": "warm morning window light from one side",
+      "staging": "flat"
     }
   ]
 }

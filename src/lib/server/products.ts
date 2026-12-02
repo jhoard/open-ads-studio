@@ -5,6 +5,7 @@ import sharp, { type Metadata } from "sharp";
 import { MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyph-mask";
 import type { UploadedProductView } from "@/lib/studio";
 import { TERMINAL_STATUSES, type JobStatus, type ProcessingState } from "@/lib/types";
+import type { ProductType } from "@/lib/scene-staging";
 import { MAX_UPLOAD_BYTES } from "./config";
 import { countProductRegions } from "./product-views";
 import { localFile, store, workDir } from "./store";
@@ -27,6 +28,8 @@ export interface UploadedProduct {
   id: string;
   visitor: string;
   name: string;
+  /** Older uploads have none and are packaging. */
+  productType?: ProductType;
   status: "cutting" | "ready" | "failed";
   error: string | null;
   cutoutJobId: string;
@@ -59,6 +62,7 @@ export function toProductView(product: UploadedProduct): UploadedProductView {
     processing: product.processing,
     id: product.id,
     name: product.name,
+    productType: product.productType ?? "packaging",
     status: product.status,
     error: product.error,
     photoUrl: file("photo"),
@@ -91,7 +95,7 @@ async function normalise(data: Buffer): Promise<{ png: Buffer; width: number; he
 }
 
 /** Store the photo and start its cutout. The product is ready once the cutout lands. */
-export async function createUpload(data: Buffer, rawName: string, visitor: string): Promise<UploadedProduct> {
+export async function createUpload(data: Buffer, rawName: string, visitor: string, productType: ProductType = "packaging"): Promise<UploadedProduct> {
   const { png, width, height } = await normalise(data);
   const id = randomUUID();
   await store().putFile(productKey(id, "photo.png"), png, "image/png");
@@ -103,6 +107,7 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
     id,
     visitor,
     name,
+    productType,
     status: "cutting",
     error: null,
     cutoutJobId: submitted.id,

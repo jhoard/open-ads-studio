@@ -17,12 +17,17 @@ export interface PaletteColor {
   use: string;
 }
 
+/** How the product sits in the set: standing on it (packaging), hanging in front of it, or lying flat on it (apparel). */
+export type Staging = "standing" | "hanging" | "flat";
+
 export interface SceneDirection {
   id: string;
   label: string;
   surface: string;
   props: string;
   light: string;
+  /** Omitted means standing, so older kits keep working. */
+  staging?: Staging;
 }
 
 export interface Brand {

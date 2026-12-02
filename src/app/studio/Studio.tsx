@@ -7,10 +7,11 @@ import { useUploadedProduct } from "@/lib/client/useUploadedProduct";
 import { MASK_THRESHOLD, type MaskBox } from "@/lib/glyph-mask";
 import { DIRECTION_EXAMPLES } from "@/lib/directions";
 import { RAW_RENDER_WARNING, rawFallback } from "@/lib/raw-fallback";
+import { directionsForProduct, kitWithDirection, type ProductType } from "@/lib/scene-staging";
 import { findRecipe } from "@/lib/recipes";
 import { distinctReviewCreatives, reviewCreativeKey } from "@/lib/review-creatives";
 import type { Creative, LiveStatus, Objective, StudioData } from "@/lib/studio";
-import type { ApiError } from "@/lib/types";
+import type { ApiError, Brand } from "@/lib/types";
 import { BrandPreview } from "./BrandPreview";
 import { BoxEditor } from "./BoxEditor";
 import { BrandStep } from "./BrandStep";
@@ -159,9 +160,20 @@ export function Studio() {
   const pool = step === EXPORT ? approvedCreatives : reviewCreatives;
   const selected = pool.find((creative) => creative.id === selectedId) ?? pool[0] ?? null;
 
+  // Scenes that suit the product: packaging stands, apparel hangs or lies flat. Falls back to the catalog when the kit has none.
+  const productType: ProductType = choice === "upload" ? (uploads.product?.productType ?? "packaging") : "packaging";
+  const catalog = data && brand ? (brand.source === "cached" ? data.directionCatalog : neutralDirections(data.directionCatalog)) : [];
+  const createDirections = brand ? directionsForProduct(brand.sceneDirections, catalog, productType) : [];
+
+  /** The kit sent with a run must contain the chosen direction, or the server falls back to the kit's first. */
+  const kitFor = (directionId: string | undefined): Brand => {
+    const chosen = createDirections.find((direction) => direction.id === directionId);
+    return readBrand(chosen && brand ? { ...brand, sceneDirections: kitWithDirection(brand.sceneDirections, chosen) } : brand);
+  };
+
   const create = async (requests: CreateRequest[], objective: Objective): Promise<void> => {
     const made = await studio.create(
-      requests.map((request) => ({ ...request, productId: activeProductId, brand: readBrand(brand) })),
+      requests.map((request) => ({ ...request, productId: activeProductId, brand: kitFor(request.directionId) })),
       objective,
     );
     refreshLive();
@@ -208,7 +220,7 @@ export function Studio() {
     if (step === CREATE) {
       const recipe = findRecipe(createPreview.recipe);
       if (!recipe) return null;
-      const direction = brand.sceneDirections.find((entry) => entry.id === createPreview.directionId);
+      const direction = createDirections.find((entry) => entry.id === createPreview.directionId);
       const example = recipe.id === "scene" ? DIRECTION_EXAMPLES[createPreview.directionId ?? ""] : recipe.example;
       const title = recipe.id === "scene" && direction ? `${recipe.label}: ${direction.label}` : recipe.label;
       const detail = [...recipe.models, ...recipe.workflows].join(", ");
@@ -309,7 +321,7 @@ export function Studio() {
             )}
             {step === CREATE && (
               <CreateStep
-                directions={brand.sceneDirections}
+                directions={createDirections}
                 showExamples={choice === "tauvel"}
                 available={{
                   "reveal-keyframes": activeProductId === "tauvel" && (data.mode === "demo" || data.product.reveal !== null),

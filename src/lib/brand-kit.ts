@@ -1,6 +1,9 @@
 // Brand kit helpers shared by the browser and the server: theme picking, the scene-direction
 // rule, and DESIGN.md import and export. Pure functions, no I/O.
-import type { Brand, PaletteColor, SceneDirection } from "@/lib/types";
+import type { Brand, PaletteColor, SceneDirection, Staging } from "@/lib/types";
+import { MAX_KIT_DIRECTIONS } from "@/lib/scene-staging";
+
+const STAGINGS: readonly Staging[] = ["standing", "hanging", "flat"];
 
 export type KitSource = "empty" | "cached" | "crawl" | "import";
 
@@ -25,7 +28,7 @@ export function readBrand(value: unknown): Brand {
     if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new Error("The brand kit has missing or invalid fields. Review it in Brand.");
     return value.trim();
   };
-  if (!Array.isArray(input.palette) || input.palette.length > 6 || !Array.isArray(input.sceneDirections) || input.sceneDirections.length === 0 || input.sceneDirections.length > 8) throw new Error("The brand kit needs at least one scene direction and at most six colors.");
+  if (!Array.isArray(input.palette) || input.palette.length > 6 || !Array.isArray(input.sceneDirections) || input.sceneDirections.length === 0 || input.sceneDirections.length > MAX_KIT_DIRECTIONS) throw new Error("The brand kit needs at least one scene direction and at most six colors.");
   const typography = input.typography as Record<string, unknown> | null;
   if (!typography) throw new Error("Review the brand typography.");
   return {
@@ -39,7 +42,8 @@ export function readBrand(value: unknown): Brand {
     typography: { display: text(typography.display, 300), supporting: text(typography.supporting, 300) },
     sceneDirections: input.sceneDirections.map((entry) => {
       if (!entry || typeof entry !== "object" || !/^[a-z0-9-]{1,100}$/.test(entry.id)) throw new Error("Invalid scene direction.");
-      return { id: entry.id, label: text(entry.label, 100, true), surface: text(entry.surface, 1000, true), props: text(entry.props, 1000), light: text(entry.light, 1000, true) };
+      const staging = STAGINGS.find((value) => value === entry.staging);
+      return { id: entry.id, label: text(entry.label, 100, true), surface: text(entry.surface, 1000, true), props: text(entry.props, 1000), light: text(entry.light, 1000, true), ...(staging && staging !== "standing" ? { staging } : {}) };
     }),
   };
 }

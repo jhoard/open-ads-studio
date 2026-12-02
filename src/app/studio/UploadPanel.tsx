@@ -3,11 +3,13 @@
 import { useState, type FormEvent } from "react";
 import { MASK_THRESHOLD, MAX_MASK_BOXES, type MaskBox } from "@/lib/glyph-mask";
 import type { UseUploadedProduct } from "@/lib/client/useUploadedProduct";
+import { PRODUCT_TYPES, type ProductType } from "@/lib/scene-staging";
 
 // The Product step for your own product: upload, wait for the cutout, box the label, tune, save.
 
 const ACCEPT = "image/png,image/jpeg,image/webp";
 const MAX_BYTES = 10 * 1024 * 1024;
+const PRODUCT_TYPE_LABEL: Record<ProductType, string> = { packaging: "Packaging", apparel: "Apparel" };
 
 interface UploadPanelProps {
   uploads: UseUploadedProduct;
@@ -24,6 +26,7 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
   const { product, busy, error } = uploads;
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
+  const [productType, setProductType] = useState<ProductType>("packaging");
   const [localError, setLocalError] = useState<string | null>(null);
 
   const submit = (event: FormEvent): void => {
@@ -34,7 +37,7 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
       return;
     }
     setLocalError(null);
-    void uploads.upload(file, name);
+    void uploads.upload(file, name, productType);
   };
 
   if (!live) {
@@ -53,6 +56,17 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
           <span className="field-label">Product name</span>
           <input className="input" type="text" maxLength={60} value={name} placeholder="Your product" onChange={(event) => setName(event.target.value)} />
         </label>
+        <div className="field">
+          <span className="field-label" id="product-type-label">Product type</span>
+          <div className="chips" role="group" aria-labelledby="product-type-label">
+            {PRODUCT_TYPES.map((type) => (
+              <button key={type} type="button" className="chip" aria-pressed={productType === type} onClick={() => setProductType(type)}>
+                {PRODUCT_TYPE_LABEL[type]}
+              </button>
+            ))}
+          </div>
+          <p className="hint">Packaging stands on a surface. Apparel hangs or lies flat.</p>
+        </div>
         {(localError ?? error) && <p className="notice notice-error" role="alert">{localError ?? error}</p>}
         {error && <button className="button button-secondary" type="button" onClick={() => void uploads.checkStatus()}>Check saved upload</button>}
         <button className="button" type="submit" disabled={!file || busy}>

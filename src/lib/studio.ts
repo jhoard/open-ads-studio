@@ -1,6 +1,7 @@
 import type { BrandKit } from "@/lib/brand-kit";
 import type { ClaimsGuard } from "@/lib/claims-guard";
 import type { RecipeInfo } from "@/lib/recipes";
+import type { ProductType } from "@/lib/scene-staging";
 import type { JobView, ProcessingState, SceneDirection } from "@/lib/types";
 
 // What the studio page loads in one call. Client-safe: URLs only, no server paths.
@@ -63,6 +64,7 @@ export interface UploadedProductView {
   processing?: ProcessingState;
   id: string;
   name: string;
+  productType: ProductType;
   status: "cutting" | "ready" | "failed";
   error: string | null;
   photoUrl: string;

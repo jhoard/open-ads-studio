@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MaskBox } from "@/lib/glyph-mask";
+import type { ProductType } from "@/lib/scene-staging";
 import type { UploadedProductView } from "@/lib/studio";
 import type { ApiError } from "@/lib/types";
 
@@ -14,7 +15,7 @@ export interface UseUploadedProduct {
   product: UploadedProductView | null;
   busy: boolean;
   error: string | null;
-  upload: (file: File, name: string) => Promise<void>;
+  upload: (file: File, name: string, productType: ProductType) => Promise<void>;
   saveMask: (boxes: MaskBox[], threshold: number) => Promise<boolean>;
   checkStatus: () => Promise<void>;
   forget: () => void;
@@ -73,13 +74,14 @@ export function useUploadedProduct(): UseUploadedProduct {
     return () => clearTimeout(timer);
   }, [product, load, error]);
 
-  const upload = useCallback(async (file: File, name: string): Promise<void> => {
+  const upload = useCallback(async (file: File, name: string, productType: ProductType): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
       const form = new FormData();
       form.set("photo", file);
       form.set("name", name);
+      form.set("productType", productType);
       const body = await readJson<UploadedProductView>(await fetch("/api/products", { method: "POST", body: form }));
       if (!("id" in body)) {
         setError(body.error);

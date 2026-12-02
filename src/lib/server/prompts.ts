@@ -1,3 +1,4 @@
+import { stagingOf } from "@/lib/scene-staging";
 import type { Brand, SceneDirection } from "@/lib/types";
 
 // Deterministic prompt templates filled from the brand kit. No language model writes these.
@@ -27,13 +28,24 @@ export function vfxPrompt(brand: Brand, direction: SceneDirection): string {
   ].join(" ");
 }
 
+/** How the set is described around the product, by staging. Each keeps the product where the packshot has it. */
+function placement(direction: SceneDirection): string {
+  switch (stagingOf(direction)) {
+    case "hanging":
+      return `the garment hangs on a simple hanger in front of ${direction.surface}, lit by ${direction.light}, ${direction.props}, and a soft shadow falls on the surface behind it. `;
+    case "flat":
+      return `the garment lies flat on ${direction.surface}, seen from directly above, lit by ${direction.light}, ${direction.props}, and a soft shadow around its edges. `;
+    default:
+      return `the product stands on ${direction.surface}, lit by ${direction.light}, ${direction.props}, and a contact shadow at its base. `;
+  }
+}
+
 /** Scene (relight in place): the packshot stays where it is; the model rebuilds the set and the light around it. */
 export function relightPrompt(direction: SceneDirection, brand?: Brand): string {
   return (
     "Keep the product exactly as it is: same position, same size, straight-on, same shape, packaging and lettering. " +
-    `Replace only the background and surface: the product stands on ${direction.surface}, lit by ${direction.light}, ` +
-    `${direction.props}, and a contact shadow at its base. ` +
-    "Relight the product to match. Photographic, premium still life." +
+    `Replace only the background and surface: ${placement(direction)}` +
+    "Relight the product to match. Photographic, premium still life, no people." +
     (brand ? ` Set palette: ${paletteWords(brand)}. Brand mood: ${brand.tone}. Apply these to the set only; preserve the product's own colors and label.` : "")
   );
 }
