@@ -114,6 +114,24 @@ export function deriveDirectionIds(weighted: { color: string; weight: number }[]
   return darkDominant ? ["slate-beam", "dark-stone-evening"] : ["linen-ritual", "travertine-morning"];
 }
 
+// Apparel scenes follow the brand's voice first, since a palette says little about streetwear versus craft.
+const STREET_VOICE = /\b(street|streetwear|urban|bold|edgy|raw|skate|underground|industrial|gritty)\b/i;
+const WARM_VOICE = /\b(warm|natural|organic|calm|soft|minimal|craft|heritage|cozy|gentle)\b/i;
+const STREET_APPAREL = ["concrete-flat-lay", "studio-rail"];
+const WARM_APPAREL = ["oak-flat-lay", "plaster-hanger"];
+
+function apparelDirectionIds(weighted: { color: string; weight: number }[], voice: string): string[] {
+  if (STREET_VOICE.test(voice)) return STREET_APPAREL;
+  if (WARM_VOICE.test(voice)) return WARM_APPAREL;
+  // No clear voice: a dark palette suits the studio and concrete sets, a light one the plaster and oak sets.
+  return deriveDirectionIds(weighted)[0] === "slate-beam" ? ["studio-rail", "concrete-flat-lay"] : ["plaster-hanger", "oak-flat-lay"];
+}
+
+/** Starting scenes for an imported brand: a packaging pair from the palette and an apparel pair from the voice. */
+export function suggestDirectionIds(weighted: { color: string; weight: number }[], voice: string): string[] {
+  return [...deriveDirectionIds(weighted), ...apparelDirectionIds(weighted, voice)];
+}
+
 export function directionsFor(ids: string[], catalog: SceneDirection[]): SceneDirection[] {
   return ids.map((id) => catalog.find((direction) => direction.id === id)).filter((direction): direction is SceneDirection => Boolean(direction));
 }
@@ -199,7 +217,8 @@ export function kitFromDesignMd(markdown: string, catalog: SceneDirection[]): Br
   const parsed = parseDesignMd(markdown);
   if (!parsed.name || (!parsed.palette.length && !parsed.fonts.length && !parsed.tone && !parsed.audience && !parsed.website)) throw new Error("No brand details found. Include a brand name plus colors, fonts, tone, audience or website.");
   const name = parsed.name ?? "Imported brand";
-  const ids = parsed.directionIds.length ? parsed.directionIds : deriveDirectionIds(parsed.palette.map((color) => ({ color, weight: 1 })));
+  const voice = [parsed.tone, parsed.audience, parsed.tagline].filter(Boolean).join(" ");
+  const ids = parsed.directionIds.length ? parsed.directionIds : suggestDirectionIds(parsed.palette.map((color) => ({ color, weight: 1 })), voice);
   return {
     id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100) || "imported-brand",
     name,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deriveDirectionIds, kitFromDesignMd, parseDesignMd, pickTheme, readBrand, restoreKit, toDesignMd, type BrandKit } from "./brand-kit";
+import { deriveDirectionIds, kitFromDesignMd, suggestDirectionIds, parseDesignMd, pickTheme, readBrand, restoreKit, toDesignMd, type BrandKit } from "./brand-kit";
 
 test("dark-dominant palettes get the dark sets", () => {
   assert.deepEqual(deriveDirectionIds([{ color: "#111111", weight: 70 }, { color: "#f5f0e8", weight: 30 }]), ["slate-beam", "dark-stone-evening"]);
@@ -84,4 +84,33 @@ test("unknown direction IDs fall back to a usable setting and unsafe logo URLs a
 test("a palette without dark colors still yields a dark, readable surface", () => {
   const { surface } = pickTheme(["#ffffff", "#f4d35e", "#ee964b"]);
   assert.ok(Number.parseInt(surface.slice(1, 3), 16) < 90);
+});
+
+const CATALOG = ["slate-beam", "travertine-morning", "linen-ritual", "dark-stone-evening", "plaster-hanger", "studio-rail", "concrete-flat-lay", "oak-flat-lay"]
+  .map((id) => ({ id, label: id, surface: "a surface", props: "props", light: "light" }));
+
+const dark = [{ color: "#111111", weight: 70 }, { color: "#f5f0e8", weight: 30 }];
+const light = [{ color: "#ffffff", weight: 80 }, { color: "#1f3a2e", weight: 20 }];
+
+test("suggested scenes keep the palette's packaging pair and add an apparel pair", () => {
+  assert.deepEqual(suggestDirectionIds(dark, ""), ["slate-beam", "dark-stone-evening", "studio-rail", "concrete-flat-lay"]);
+  assert.deepEqual(suggestDirectionIds(light, ""), ["linen-ritual", "travertine-morning", "plaster-hanger", "oak-flat-lay"]);
+});
+
+test("a streetwear voice gets concrete and studio apparel scenes, even on a light palette", () => {
+  assert.deepEqual(suggestDirectionIds(light, "Bold, raw streetwear for an urban crowd").slice(2), ["concrete-flat-lay", "studio-rail"]);
+});
+
+test("a warm, natural voice gets oak and plaster apparel scenes, even on a dark palette", () => {
+  assert.deepEqual(suggestDirectionIds(dark, "Calm, natural and made with craft").slice(2), ["oak-flat-lay", "plaster-hanger"]);
+});
+
+test("voice words match whole words only", () => {
+  // "bold" inside "boldface" and "raw" inside "drawing" are not a streetwear voice.
+  assert.deepEqual(suggestDirectionIds(light, "boldface drawing").slice(2), ["plaster-hanger", "oak-flat-lay"]);
+});
+
+test("an imported brand file gets packaging and apparel scenes from its palette and tone", () => {
+  const kit = kitFromDesignMd("# Cxmmunity\n\n## Palette\n- ink: #111111\n- bone: #f5f0e8\n\n## Tone of voice\nBold, raw streetwear.", CATALOG);
+  assert.deepEqual(kit.sceneDirections.map((direction) => direction.id), ["slate-beam", "dark-stone-evening", "concrete-flat-lay", "studio-rail"]);
 });

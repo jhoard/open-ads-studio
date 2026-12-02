@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { chromium, type Browser, type BrowserContext } from "playwright-core";
 import { extractDesign, type ExtractedDesign } from "../../../packages/design-extract/src/extractor.js";
-import { deriveDirectionIds, directionsFor, namePalette, neutralDirections, pickTheme, type BrandKit } from "@/lib/brand-kit";
+import { directionsFor, namePalette, neutralDirections, pickTheme, suggestDirectionIds, type BrandKit } from "@/lib/brand-kit";
 import type { SceneDirection } from "@/lib/types";
 import { CrawlInputError, isLocalName, isPrivateAddress, validateSiteUrl, type VettedSite } from "./public-url";
 export { CrawlInputError, isPrivateAddress, validateSiteUrl } from "./public-url";
@@ -131,7 +131,7 @@ function toKit(data: ExtractedDesign, markdown: string, url: URL, catalog: Scene
     },
     tone: "",
     audience: "",
-    sceneDirections: directionsFor(deriveDirectionIds(weighted), neutralDirections(catalog)),
+    sceneDirections: directionsFor(suggestDirectionIds(weighted, data.title), neutralDirections(catalog)),
     heroImages: data.assets.heroImages.map((image) => image.src).filter((src) => /^https?:\/\//.test(src)).slice(0, MAX_HERO_IMAGES),
     theme: pickTheme(hexes),
     source: "crawl",
