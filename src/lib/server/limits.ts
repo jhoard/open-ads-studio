@@ -89,20 +89,22 @@ export async function consumeRun(kind: RunKind, visitor: Visitor): Promise<{ ok:
   return { ok: true };
 }
 
+/** Spend one from the visitor's cookie and IP counters at once. Decided by limit()'s atomic result, so parallel requests cannot all pass a check made before counting. */
+async function spendAll(limiter: Ratelimit, visitor: Visitor): Promise<boolean> {
+  const results = await Promise.all(ids(visitor).map((id) => limiter.limit(id)));
+  return results.every((result) => result.success);
+}
+
 /** Spend one upload; false when this visitor has used today's uploads. */
 export async function consumeUpload(visitor: Visitor): Promise<boolean> {
   const l = getLimiters();
   if (!l) return true;
-  if ((await remainingFor(l.upload, ids(visitor))) <= 0) return false;
-  await Promise.all(ids(visitor).map((id) => l.upload.limit(id)));
-  return true;
+  return spendAll(l.upload, visitor);
 }
 
 /** Spend one invite-code attempt; false when this visitor has used today's attempts. No caps locally. */
 export async function consumeInviteAttempt(visitor: Visitor): Promise<boolean> {
   const l = getLimiters();
   if (!l) return true;
-  if ((await remainingFor(l.invite, ids(visitor))) <= 0) return false;
-  await Promise.all(ids(visitor).map((id) => l.invite.limit(id)));
-  return true;
+  return spendAll(l.invite, visitor);
 }
