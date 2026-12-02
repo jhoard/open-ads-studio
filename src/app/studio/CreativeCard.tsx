@@ -1,5 +1,6 @@
 "use client";
 
+import { RAW_RENDER_WARNING, rawFallback } from "@/lib/raw-fallback";
 import type { BrandSafety, Creative, Objective } from "@/lib/studio";
 import { CopyLine, claimsFor } from "./CopyLine";
 
@@ -29,6 +30,14 @@ export function Status({ creative }: { creative: Creative }) {
 }
 
 function Thumb({ creative }: { creative: Creative }) {
+  const raw = rawFallback(creative);
+  if (raw) {
+    return raw.kind === "video" ? (
+      <video className="creative-thumb" src={raw.url} muted preload="metadata" aria-hidden="true" />
+    ) : (
+      <img className="creative-thumb" src={raw.url} alt="" />
+    );
+  }
   if (!isReady(creative)) return <span className="creative-thumb creative-thumb-empty" aria-hidden="true" />;
   return creative.outputKind === "video" ? (
     <video className="creative-thumb" src={creative.outputUrl as string} muted preload="metadata" aria-hidden="true" />
@@ -76,11 +85,13 @@ interface CreativeDetailProps {
 /** The selected creative's review controls: scores, copy line with the claims guard, approve. */
 export function CreativeDetail({ creative, approved, copy, copyLines, safety, onCopyChange, onToggleApproved, onRemove, onCheckStatus }: CreativeDetailProps) {
   const ready = isReady(creative);
+  const raw = rawFallback(creative);
   const blocked = claimsFor(copy, safety).status === "blocked";
   return (
     <div className="creative-detail">
       {(creative.pollError || creative.processing?.message) && <p className="notice notice-error" role="alert">{creative.pollError || creative.processing?.message}</p>}
       {creative.errorMessage && <p className="notice notice-error">{creative.errorMessage}</p>}
+      {raw && <p className="notice">{RAW_RENDER_WARNING}</p>}
       <div className="badges">
         {creative.labelMatch !== null && <span className="badge badge-ok">Label match {percent(creative.labelMatch)}</span>}
         {creative.modelLabelMatch !== null && <span className="badge badge-muted">Model alone {percent(creative.modelLabelMatch)}</span>}
@@ -97,6 +108,7 @@ export function CreativeDetail({ creative, approved, copy, copyLines, safety, on
           </button>
         )}
         {!ready && !creative.demo && !["failed", "expired", "canceled"].includes(creative.status) && <button className="button button-secondary" type="button" onClick={onCheckStatus}>Check status</button>}
+        {raw && <a className="button button-secondary" href={raw.downloadUrl} download>Download render</a>}
         <button className="button button-secondary" type="button" onClick={onRemove}>
           Remove
         </button>

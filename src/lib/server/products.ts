@@ -6,6 +6,7 @@ import { MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyp
 import type { UploadedProductView } from "@/lib/studio";
 import { TERMINAL_STATUSES, type JobStatus, type ProcessingState } from "@/lib/types";
 import { MAX_UPLOAD_BYTES } from "./config";
+import { countProductRegions } from "./product-views";
 import { localFile, store, workDir } from "./store";
 import { buildWorkflow } from "./workflows";
 
@@ -138,6 +139,11 @@ export async function syncUpload(product: UploadedProduct): Promise<UploadedProd
     await saveUpload(failed);
     return failed;
   }
+  if ((await productRegions(cutout)) > 1) {
+    const failed = { ...product, status: "failed" as const, error: MULTI_VIEW_ERROR };
+    await saveUpload(failed);
+    return failed;
+  }
   const packshot = await sharp({ create: { width: product.width, height: product.height, channels: 3, background: PACKSHOT_GROUND } })
     .composite([{ input: cutout }])
     .png()
@@ -147,6 +153,20 @@ export async function syncUpload(product: UploadedProduct): Promise<UploadedProd
   const ready = { ...product, status: "ready" as const };
   await saveUpload(ready);
   return ready;
+}
+
+const MULTI_VIEW_ERROR = "This photo shows the product more than once, like a front and back side by side. Upload one product from one angle, and add other views as separate uploads.";
+/** Region counting runs on a small copy of the mask: views are large shapes, so detail is not needed. */
+const REGION_CHECK_SIDE = 256;
+
+async function productRegions(rgba: Buffer): Promise<number> {
+  const { data, info } = await sharp(rgba)
+    .ensureAlpha()
+    .extractChannel(3)
+    .resize({ width: REGION_CHECK_SIDE, height: REGION_CHECK_SIDE, fit: "inside" })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return countProductRegions(new Uint8Array(data), info.width, info.height);
 }
 
 async function coverage(rgba: Buffer): Promise<number> {

@@ -6,6 +6,7 @@ import { useCreatives, type CreateRequest } from "@/lib/client/useCreatives";
 import { useUploadedProduct } from "@/lib/client/useUploadedProduct";
 import { MASK_THRESHOLD, type MaskBox } from "@/lib/glyph-mask";
 import { DIRECTION_EXAMPLES } from "@/lib/directions";
+import { RAW_RENDER_WARNING, rawFallback } from "@/lib/raw-fallback";
 import { findRecipe } from "@/lib/recipes";
 import { distinctReviewCreatives, reviewCreativeKey } from "@/lib/review-creatives";
 import type { Creative, LiveStatus, Objective, StudioData } from "@/lib/studio";
@@ -216,6 +217,8 @@ export function Studio() {
       return { media: { kind: example.kind, url: example.url, posterUrl: example.posterUrl }, title, detail: example.labelMatch ? `${detail}. Label match ${percent(example.labelMatch)}` : detail };
     }
     if (!selected) return { media: null, title: step === REVIEW ? "Review" : "Export", empty: step === REVIEW ? "Make creatives in Create to review them here." : "Approve creatives in Review to export them." };
+    const raw = rawFallback(selected);
+    if (raw) return { media: { kind: raw.kind, url: raw.url }, title: selected.label, detail: RAW_RENDER_WARNING };
     if (!isReady(selected)) return { media: null, title: selected.label, empty: "Rendering on Comfy Cloud. The preview appears when it lands." };
     const comparing = step === REVIEW && Boolean(selected.rawUrl);
     const scored = selected.labelMatch !== null && selected.modelLabelMatch !== null;
