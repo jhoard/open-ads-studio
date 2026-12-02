@@ -44,7 +44,7 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
   if (!product) {
     return (
       <form className="upload-form" onSubmit={submit}>
-        <p className="hint">A clear product photo on a plain background works best. PNG, JPEG or WebP, up to 10 MB. Location and camera data are removed on upload.</p>
+        <p className="hint">Use one product from one angle on a plain background. Upload front and back views separately. PNG, JPEG or WebP, up to 10 MB. Location and camera data are removed on upload.</p>
         <label className="field">
           <span className="field-label">Product photo</span>
           <input type="file" accept={ACCEPT} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
@@ -54,6 +54,7 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
           <input className="input" type="text" maxLength={60} value={name} placeholder="Your product" onChange={(event) => setName(event.target.value)} />
         </label>
         {(localError ?? error) && <p className="notice notice-error" role="alert">{localError ?? error}</p>}
+        {error && <button className="button button-secondary" type="button" onClick={() => void uploads.checkStatus()}>Check saved upload</button>}
         <button className="button" type="submit" disabled={!file || busy}>
           {busy ? "Uploading" : "Upload and cut out"}
         </button>
@@ -65,7 +66,9 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
   return (
     <div className="upload-panel">
       <h2 className="step-subtitle">{product.name}</h2>
-      {product.status === "cutting" && <p className="status-line" role="status"><span className="status-dot" aria-hidden="true" />Cutting the product out with BiRefNet on Comfy Cloud...</p>}
+      {product.status === "cutting" && !error && product.processing?.state !== "paused" && <p className="status-line" role="status"><span className="status-dot" aria-hidden="true" />Cutting the product out with BiRefNet on Comfy Cloud...</p>}
+      {product.status === "cutting" && (error || product.processing?.message) && <p className="notice notice-error" role="alert">{error || product.processing?.message}</p>}
+      {product.status === "cutting" && <button className="button button-secondary" type="button" onClick={() => void uploads.checkStatus()}>Check status</button>}
       {product.status === "failed" && <p className="notice notice-error" role="alert">{product.error}</p>}
       {product.status === "ready" && (
         <>

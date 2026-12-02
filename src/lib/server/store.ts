@@ -74,7 +74,9 @@ class FsStore implements Store {
 
 async function getFresh(key: string): Promise<Extract<GetBlobResult, { statusCode: 200 }> | null> {
   try {
-    const result = await get(checkKey(key), { access: "private", useCache: false });
+    // Compression can turn the origin ETag into W/"...", which Blob rejects for ifMatch.
+    // Read the identity representation so conditional writes compare the exact stored bytes.
+    const result = await get(checkKey(key), { access: "private", useCache: false, headers: { "Accept-Encoding": "identity" } });
     return result && result.statusCode === 200 ? result : null;
   } catch (error: unknown) {
     if (error instanceof BlobNotFoundError) return null;

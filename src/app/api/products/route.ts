@@ -4,6 +4,7 @@ import { describeError } from "@/lib/server/jobs";
 import { consumeUpload } from "@/lib/server/limits";
 import { blockingReason } from "@/lib/server/live";
 import { UploadError, createUpload, toProductView } from "@/lib/server/products";
+import { queueUpload } from "@/lib/server/processing";
 import { currentVisitor } from "@/lib/server/visitor";
 import { FALLBACK_MESSAGES, type UploadedProductView } from "@/lib/studio";
 import type { ApiError } from "@/lib/types";
@@ -36,7 +37,7 @@ export async function POST(request: Request): Promise<NextResponse<UploadedProdu
   if (!(await consumeUpload(visitor))) return NextResponse.json({ error: "You have used today's product uploads. Try again tomorrow." }, { status: 429 });
   try {
     const product = await createUpload(Buffer.from(await photo.arrayBuffer()), name, visitor.id);
-    return NextResponse.json(toProductView(product), { status: 201 });
+    return NextResponse.json(toProductView(await queueUpload(product)), { status: 201 });
   } catch (error: unknown) {
     if (error instanceof UploadError) return NextResponse.json({ error: error.message }, { status: 422 });
     const { status, ...rest } = describeError(error);

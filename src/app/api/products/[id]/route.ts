@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { describeError } from "@/lib/server/jobs";
-import { loadUpload, syncUpload, toProductView } from "@/lib/server/products";
+import { loadUpload, toProductView } from "@/lib/server/products";
+import { queueUpload } from "@/lib/server/processing";
 import { currentVisitor } from "@/lib/server/visitor";
 import type { UploadedProductView } from "@/lib/studio";
 import type { ApiError } from "@/lib/types";
@@ -8,16 +9,19 @@ import type { ApiError } from "@/lib/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+type Context = { params: Promise<{ id: string }> };
 
-/** The upload's state; polls its cutout until the packshot is ready. */
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse<UploadedProductView | ApiError>> {
-  const { id } = await params;
-  const product = await loadUpload(id, (await currentVisitor()).id);
-  if (!product) return NextResponse.json({ error: "That product is not in your workspace." }, { status: 404 });
+async function respond(context: Context, resume: boolean): Promise<NextResponse<UploadedProductView | ApiError>> {
   try {
-    return NextResponse.json(toProductView(await syncUpload(product)));
-  } catch (error: unknown) {
+    const { id } = await context.params;
+    const product = await loadUpload(id, (await currentVisitor()).id);
+    if (!product) return NextResponse.json({ error: "That product is not in your workspace." }, { status: 404 });
+    const next = resume || (!product.processing?.runId && product.processing?.state !== "paused") ? await queueUpload(product) : product;
+    return NextResponse.json(toProductView(next), { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
     const { status, ...rest } = describeError(error);
     return NextResponse.json(rest, { status });
   }
 }
+export async function GET(_request: Request, context: Context) { return respond(context, false); }
+export async function POST(_request: Request, context: Context) { return respond(context, true); }

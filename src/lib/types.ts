@@ -112,7 +112,14 @@ export type FileRef = string;
 /** How the packshot is placed on a render: by Tauvel's green box, by cutout silhouettes, or both with the better kept. */
 export type AlignMode = "green-box" | "silhouette" | "best";
 
+export interface ProcessingState {
+  runId?: string;
+  state: "active" | "paused";
+  message: string | null;
+}
+
 export interface StageJob {
+  processing?: ProcessingState;
   /** Brand and product at submission, preserved for review and export. */
   brand?: Brand;
   productId?: string;
@@ -143,7 +150,7 @@ export interface StageJob {
   /** The packshot-to-render fit a Scene's paste used, so a Cinemagraph of it reuses the same placement. */
   alignment?: { scaleX: number; scaleY: number; dx: number; dy: number; score: number };
   /** In-progress post-step: the render's cutout job (silhouette alignment), and who is finishing the job. */
-  post?: { cutoutJobId?: string; packshotCutoutJobId?: string; rawFile?: string; claimedAt?: string };
+  post?: { cutoutJobId?: string; packshotCutoutJobId?: string; rawFile?: string; claimedAt?: string; claimId?: string };
   /** "best" runs: the label match each placement reached, so the comparison is on record. */
   alignmentScores?: { greenBox: number; silhouette: number | null };
   /** The visitor who started the job, for per-visitor history. */
@@ -158,6 +165,8 @@ export interface StageJob {
 
 /** What the browser sees: no filesystem paths, no Comfy internals beyond the job ID. */
 export interface JobView {
+  processing?: ProcessingState;
+  phase?: "generating" | "finishing";
   brand?: Brand;
   productId?: string;
   id: string;

@@ -19,6 +19,7 @@ const SIZE_LABEL: Record<ExportSize, string> = { "9:16": "9:16 story", "1:1": "1
 async function downloadPack(creative: Creative, copy: string, sizes: ExportSize[]): Promise<string | null> {
   const response = await fetch("/api/export", {
     method: "POST",
+    signal: AbortSignal.timeout(150_000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ creativeId: creative.id, recipe: creative.recipe, demo: creative.demo, exampleUrl: creative.outputUrl, sizes, copy, brand: creative.brand }),
   });

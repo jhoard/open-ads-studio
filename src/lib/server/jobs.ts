@@ -1,9 +1,10 @@
 import { Comfy, ComfyError, Forbidden, InsufficientCredits, MissingCredentials, QueueFull, Unauthorized } from "@comfyorg/sdk";
+import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { TERMINAL_STATUSES, type FileRef, type JobStatus, type JobView, type OutputKind, type StageJob, type StageName, type StageParams } from "@/lib/types";
-import { alignBySilhouette, silhouetteBox } from "./align-silhouette";
+import { alignBySilhouette, silhouetteBox, SilhouetteFitError } from "./align-silhouette";
 import { WAIT_TIMEOUT_SECONDS, dataPath } from "./config";
 import { alignToClip, pasteClip } from "./clip-paste";
 import { HERO_SIZE } from "./geometry";
@@ -13,6 +14,8 @@ import { localFile, store, storeFile, workDir, type Stored } from "./store";
 import { buildWorkflow, stageOutputs } from "./workflows";
 
 const MAX_ERROR_MESSAGE_LENGTH = 500;
+const CLOUD_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 90_000;
 // A post-step claimed longer ago than this is assumed abandoned (its function instance died) and may be retaken.
 const CLAIM_STALE_MS = 6 * 60 * 1000;
 
@@ -74,9 +77,9 @@ interface CreateJobInput {
 }
 
 export async function createJob({ id, stage, runId, label, idempotencyKey, params, glyphPaste, clipPaste, visitor, brand, productId }: CreateJobInput): Promise<StageJob> {
-  const client = new Comfy();
+  const client = new Comfy({ timeoutMs: CLOUD_TIMEOUT_MS });
   const workflow = await buildWorkflow(client, stage, params);
-  const submitted = await client.submit(workflow);
+  const submitted = await client.submit(workflow, { idempotencyKey });
   const now = new Date().toISOString();
   const record: StageJob = {
     ...(brand ? { brand } : {}),
@@ -115,16 +118,16 @@ type JobOutput = ComfyJob["outputs"][number];
 async function saveOutput(output: JobOutput, file: string, kind: OutputKind): Promise<string> {
   const local = workDir("outputs", file);
   await mkdir(path.dirname(local), { recursive: true });
-  await output.toFile(local);
+  await output.toFile(local, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
   await storeFile(outputKey(file), local, CONTENT_TYPE[kind]);
   return local;
 }
 
 /** Submit a BiRefNet cutout of a stored output (the silhouette alignment's first half). */
-async function submitCutout(localImage: string): Promise<string> {
-  const client = new Comfy();
+async function submitCutout(localImage: string, idempotencyKey: string): Promise<string> {
+  const client = new Comfy({ timeoutMs: CLOUD_TIMEOUT_MS });
   const workflow = await buildWorkflow(client, "cutout", { imagePath: localImage, aspect: "3:4", prompt: "", seed: 0 });
-  return (await client.submit(workflow)).id;
+  return (await client.submit(workflow, { idempotencyKey })).id;
 }
 
 type Placement = "green-box" | "silhouette";
@@ -174,7 +177,7 @@ async function finishGlyphPaste(record: StageJob, rawFile: string, rawLocal: str
     return { ...winner.update, alignmentScores: scores };
   } catch (error: unknown) {
     console.error("glyph paste failed", record.id, error);
-    return { status: "failed", errorType: "glyph_paste_failed", errorMessage: "The scene rendered, but the label could not be located and restored.", extraFiles: { raw: rawFile } };
+    return { status: "failed", errorType: "glyph_paste_failed", errorMessage: error instanceof SilhouetteFitError ? error.message : "The scene rendered, but the label could not be located and restored.", extraFiles: { raw: rawFile } };
   }
 }
 
@@ -237,8 +240,9 @@ async function syncOnce(id: string, fallback: StageJob): Promise<StageJob> {
   // Another instance is finishing this job: report it as still running.
   if (claimFresh(record)) return record;
 
-  const client = new Comfy();
-  if (record.post?.cutoutJobId) return syncPostCutout(stored, client);
+  const client = new Comfy({ timeoutMs: CLOUD_TIMEOUT_MS });
+  const needsPackshotCutout = record.glyphPaste?.packshotCutout ? !(await refExists(record.glyphPaste.packshotCutout)) : false;
+  if (record.post?.cutoutJobId && (!needsPackshotCutout || record.post.packshotCutoutJobId)) return syncPostCutout(stored, client);
 
   const job = await client.jobs.get(record.comfyJobId);
   const state = comfyState(job);
@@ -250,39 +254,46 @@ async function syncOnce(id: string, fallback: StageJob): Promise<StageJob> {
   }
 
   // Succeeded: claim the post-step so exactly one instance downloads and finishes it.
-  const claimed: StageJob = { ...record, ...state, status: "running", completedAt: null, post: { ...record.post, claimedAt: now }, updatedAt: now };
+  let claimed: StageJob = { ...record, ...state, status: "running", completedAt: null, post: { ...record.post, claimedAt: now, claimId: randomUUID() }, updatedAt: now };
   if (!(await store().writeJson(jobKey(id), claimed, stored.etag ? { ifMatch: stored.etag } : {}))) return record;
 
-  const kind = OUTPUT_KIND[record.stage];
-  const { outputNode, extraOutputs } = stageOutputs(record.stage);
-  // Pick by node, since a workflow may save several images. Comfy Cloud reports SaveVideo
-  // outputs as type "image", so the kind check uses the MIME type.
-  const output = job.getOutputs(outputNode).find((candidate) => candidate.contentType.startsWith(`${kind}/`));
-  if (!output) {
-    return finish(claimed, { ...state, status: "failed", errorType: `no_${kind}_output`, errorMessage: `The workflow finished without an ${kind} output at node ${outputNode}.` });
-  }
-  const file = `${record.id}.${OUTPUT_EXTENSION[kind]}`;
-  const local = await saveOutput(output, file, kind);
-  const extraFiles: Record<string, string> = {};
-  for (const [name, node] of Object.entries(extraOutputs ?? {})) {
-    const extra = job.getOutputs(node)[0];
-    if (!extra) continue;
-    extraFiles[name] = `${record.id}.${name}.${OUTPUT_EXTENSION.image}`;
-    await saveOutput(extra, extraFiles[name], "image");
-  }
-  const base: Partial<StageJob> = { ...state, outputFile: file, outputKind: kind, extraFiles };
+  try {
+    const kind = OUTPUT_KIND[record.stage];
+    const { outputNode, extraOutputs } = stageOutputs(record.stage);
+    // Pick by node, since a workflow may save several images. Comfy Cloud reports SaveVideo
+    // outputs as type "image", so the kind check uses the MIME type.
+    const output = job.getOutputs(outputNode).find((candidate) => candidate.contentType.startsWith(`${kind}/`));
+    if (!output) {
+      return await finish(claimed, { ...state, status: "failed", errorType: `no_${kind}_output`, errorMessage: `The workflow finished without an ${kind} output at node ${outputNode}.` });
+    }
+    const file = `${record.id}.${OUTPUT_EXTENSION[kind]}`;
+    const local = record.post?.rawFile === file ? await localOutput(file) : await saveOutput(output, file, kind);
+    const extraFiles: Record<string, string> = {};
+    for (const [name, node] of Object.entries(extraOutputs ?? {})) {
+      const extra = job.getOutputs(node)[0];
+      if (!extra) continue;
+      extraFiles[name] = `${record.id}.${name}.${OUTPUT_EXTENSION.image}`;
+      await saveOutput(extra, extraFiles[name], "image");
+    }
+    const base: Partial<StageJob> = { ...state, outputFile: file, outputKind: kind, extraFiles };
 
-  const paste = record.glyphPaste;
-  if (paste && (paste.align === "silhouette" || paste.align === "best")) {
-    // Cut the product out of the render first (and, once, Tauvel's packshot); the paste runs when they land.
-    const cutoutJobId = await submitCutout(local);
-    const needsPackshotCutout = paste.packshotCutout ? !(await refExists(paste.packshotCutout)) : false;
-    const packshotCutoutJobId = needsPackshotCutout ? await submitCutout(await resolveRef(paste.packshotPath)) : undefined;
-    return finish(claimed, { ...base, outputFile: null, status: "running", completedAt: null, post: { cutoutJobId, rawFile: file, ...(packshotCutoutJobId ? { packshotCutoutJobId } : {}) } });
+    const paste = record.glyphPaste;
+    if (paste && (paste.align === "silhouette" || paste.align === "best")) {
+      // Cut the product out of the render first (and, once, Tauvel's packshot); the paste runs when they land.
+      claimed = await checkpoint(claimed, { outputKind: kind, extraFiles: { ...extraFiles, raw: file }, post: { ...claimed.post, rawFile: file } });
+      const cutoutJobId = claimed.post?.cutoutJobId ?? await submitCutout(local, `${record.id}:render-cutout`);
+      claimed = await checkpoint(claimed, { post: { ...claimed.post, cutoutJobId } });
+      const packshotCutoutJobId = claimed.post?.packshotCutoutJobId ?? (needsPackshotCutout ? await submitCutout(await resolveRef(paste.packshotPath), `${record.id}:packshot-cutout`) : undefined);
+      if (packshotCutoutJobId) claimed = await checkpoint(claimed, { post: { ...claimed.post, packshotCutoutJobId } });
+      return await finish(claimed, { outputFile: null, status: "running", completedAt: null, post: { cutoutJobId, rawFile: file, ...(packshotCutoutJobId ? { packshotCutoutJobId } : {}) } });
+    }
+    if (record.glyphPaste) return await finish(claimed, { ...base, ...(await finishGlyphPaste(record, file, local, null)) });
+    if (record.clipPaste) return await finish(claimed, { ...base, ...(await finishClipPaste(record, local, file)) });
+    return await finish(claimed, base);
+  } catch (error) {
+    await releaseClaim(claimed);
+    throw error;
   }
-  if (record.glyphPaste) return finish(claimed, { ...base, ...(await finishGlyphPaste(record, file, local, null)) });
-  if (record.clipPaste) return finish(claimed, { ...base, ...(await finishClipPaste(record, local, file)) });
-  return finish(claimed, base);
 }
 
 /** Second half of the silhouette alignment: once the cutouts land, align and paste. */
@@ -292,27 +303,32 @@ async function syncPostCutout(stored: Stored<StageJob>, client: Comfy): Promise<
   const jobs = await Promise.all([post.cutoutJobId, post.packshotCutoutJobId].map((jobId) => (jobId ? client.jobs.get(jobId) : null)));
   if (jobs.some((job) => job && !TERMINAL_STATUSES.includes(job.status as JobStatus))) return record;
   const now = new Date().toISOString();
-  const claimed: StageJob = { ...record, post: { ...post, claimedAt: now }, updatedAt: now };
+  const claimed: StageJob = { ...record, post: { ...post, claimedAt: now, claimId: randomUUID() }, updatedAt: now };
   if (!(await store().writeJson(jobKey(record.id), claimed, { ifMatch: stored.etag }))) return record;
 
-  const [renderJob, packshotJob] = jobs;
-  const imageOf = (job: ComfyJob | null): JobOutput | undefined => (job?.status === "succeeded" ? job.getOutputs("3").find((candidate) => candidate.contentType.startsWith("image/")) : undefined);
-  const rawFile = post.rawFile as string;
-  const paste = record.glyphPaste as NonNullable<StageJob["glyphPaste"]>;
+  try {
+    const [renderJob, packshotJob] = jobs;
+    const imageOf = (job: ComfyJob | null): JobOutput | undefined => (job?.status === "succeeded" ? job.getOutputs("3").find((candidate) => candidate.contentType.startsWith("image/")) : undefined);
+    const rawFile = post.rawFile as string;
+    const paste = record.glyphPaste as NonNullable<StageJob["glyphPaste"]>;
 
-  const packshotOutput = imageOf(packshotJob);
-  if (packshotOutput && paste.packshotCutout?.startsWith("store:")) {
-    await saveToKey(packshotOutput, paste.packshotCutout.slice("store:".length));
+    const packshotOutput = imageOf(packshotJob);
+    if (packshotOutput && paste.packshotCutout?.startsWith("store:")) {
+      await saveToKey(packshotOutput, paste.packshotCutout.slice("store:".length));
+    }
+    const renderOutput = imageOf(renderJob);
+    const silhouetteReady = Boolean(renderOutput) && (paste.packshotCutout ? await refExists(paste.packshotCutout) : false);
+    if (!silhouetteReady && paste.align === "silhouette") {
+      return await finish(claimed, { status: "failed", errorType: "cutout_failed", errorMessage: "The scene rendered, but the product could not be cut out of it to place the label.", extraFiles: { raw: rawFile } });
+    }
+    const renderCutout = silhouetteReady && renderOutput ? await saveOutput(renderOutput, `${record.id}.render-cutout.png`, "image") : null;
+    const rawLocal = await localOutput(rawFile);
+    const result = await finishGlyphPaste(record, rawFile, rawLocal, renderCutout);
+    return await finish(claimed, { status: "succeeded", completedAt: now, outputKind: "image", ...result });
+  } catch (error) {
+    await releaseClaim(claimed);
+    throw error;
   }
-  const renderOutput = imageOf(renderJob);
-  const silhouetteReady = Boolean(renderOutput) && (paste.packshotCutout ? await refExists(paste.packshotCutout) : false);
-  if (!silhouetteReady && paste.align === "silhouette") {
-    return finish(claimed, { status: "failed", errorType: "cutout_failed", errorMessage: "The scene rendered, but the product could not be cut out of it to place the label.", extraFiles: { raw: rawFile } });
-  }
-  const renderCutout = silhouetteReady && renderOutput ? await saveOutput(renderOutput, `${record.id}.render-cutout.png`, "image") : null;
-  const rawLocal = await localOutput(rawFile);
-  const result = await finishGlyphPaste(record, rawFile, rawLocal, renderCutout);
-  return finish(claimed, { status: "succeeded", completedAt: now, ...result });
 }
 
 async function refExists(ref: FileRef): Promise<boolean> {
@@ -324,20 +340,52 @@ async function refExists(ref: FileRef): Promise<boolean> {
 async function saveToKey(output: JobOutput, key: string): Promise<void> {
   const local = workDir("keys", key);
   await mkdir(path.dirname(local), { recursive: true });
-  await output.toFile(local);
+  await output.toFile(local, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
   await storeFile(key, local, "image/png");
 }
 
-/** Write the job's next state. The claim is dropped; a new post-step state is kept only when the update sets one. */
+/** Merge metadata without overwriting a worker's newer checkpoints. */
+export async function updateJob(id: string, update: Partial<StageJob>): Promise<StageJob> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const stored = await loadJob(id);
+    if (!stored) throw new Error("Unknown job.");
+    const next = { ...stored.value, ...update, updatedAt: new Date().toISOString() };
+    if (await store().writeJson(jobKey(id), next, { ifMatch: stored.etag })) return next;
+  }
+  throw new Error("The job changed while saving. Check its status again.");
+}
+
+/** Only the owner of the current claim can commit a finishing step. */
+async function checkpoint(claimed: StageJob, update: Partial<StageJob>): Promise<StageJob> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const stored = await loadJob(claimed.id);
+    if (!stored || stored.value.post?.claimId !== claimed.post?.claimId) throw new Error("Finishing claim changed.");
+    const next = { ...stored.value, ...update, updatedAt: new Date().toISOString() };
+    if (await store().writeJson(jobKey(claimed.id), next, { ifMatch: stored.etag })) return next;
+  }
+  throw new Error("Could not save finishing progress.");
+}
+
+async function releaseClaim(claimed: StageJob): Promise<void> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const stored = await loadJob(claimed.id);
+    if (!stored || stored.value.post?.claimId !== claimed.post?.claimId) return;
+    const { claimedAt, claimId, ...post } = stored.value.post ?? {};
+    if (await store().writeJson(jobKey(claimed.id), { ...stored.value, post }, { ifMatch: stored.etag })) return;
+  }
+  throw new Error("Could not release finishing claim.");
+}
+
+/** Drop the claim while preserving saved render and cutout checkpoints. */
 async function finish(claimed: StageJob, update: Partial<StageJob>): Promise<StageJob> {
-  const { post: _claim, ...base } = claimed;
-  const next: StageJob = { ...base, ...update, updatedAt: new Date().toISOString() };
-  await store().writeJson(jobKey(claimed.id), next);
-  return next;
+  const { claimedAt, claimId, ...post } = update.post ?? claimed.post ?? {};
+  return checkpoint(claimed, { ...update, post });
 }
 
 export function toView(record: StageJob): JobView {
   return {
+    processing: record.processing,
+    phase: record.post?.rawFile || record.post?.claimedAt ? "finishing" : "generating",
     ...(record.brand ? { brand: record.brand } : {}),
     ...(record.productId ? { productId: record.productId } : {}),
     id: record.id,

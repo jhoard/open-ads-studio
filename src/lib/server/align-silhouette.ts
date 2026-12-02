@@ -5,6 +5,15 @@ import { refineAlignment, type Alignment, type Box } from "./glyph-paste";
 // packshot and out of the render; the two silhouettes' boxes give scale and shift, and the label-region
 // gradient match refines it, as for Tauvel.
 
+export class SilhouetteFitError extends Error {}
+
+/** A scale-and-shift paste cannot safely collapse multiple views or a major camera change. */
+export function checkSilhouetteFit(scaleX: number, scaleY: number): void {
+  if (!Number.isFinite(scaleX / scaleY) || Math.max(scaleX / scaleY, scaleY / scaleX) > 1.5) {
+    throw new SilhouetteFitError("The rendered product changed shape too much to restore its label safely. Use a photo showing one product from one angle; upload front and back views separately.");
+  }
+}
+
 const ALPHA_ON = 128;
 const FILL_SHARE = 0.25; // a row or column belongs to the product when this share of the peak is opaque
 const MIN_PRODUCT_SHARE = 0.01; // a silhouette smaller than this share of the image is treated as a failed cutout
@@ -41,6 +50,9 @@ export async function alignBySilhouette(packshotPath: string, packshotCutout: st
   const [source, target] = await Promise.all([silhouetteBox(packshotCutout), silhouetteBox(renderCutout)]);
   const scaleX = target.width / source.width;
   const scaleY = target.height / source.height;
+  checkSilhouetteFit(scaleX, scaleY);
   const seed = { scaleX, scaleY, dx: target.x - source.x * scaleX, dy: target.y - source.y * scaleY, score: -1 };
-  return refineAlignment(packshotPath, renderPath, maskPath, seed);
+  const alignment = await refineAlignment(packshotPath, renderPath, maskPath, seed);
+  checkSilhouetteFit(alignment.scaleX, alignment.scaleY);
+  return alignment;
 }

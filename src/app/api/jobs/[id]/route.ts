@@ -1,25 +1,30 @@
 import { NextResponse } from "next/server";
-import { describeError, findJob, syncJob, toView } from "@/lib/server/jobs";
+import { describeError, findJob, toView } from "@/lib/server/jobs";
+import { queueJob } from "@/lib/server/processing";
+import { currentVisitor } from "@/lib/server/visitor";
 import type { ApiError, JobView } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A poll may run a job's post-step: the label paste, or a clip's per-frame paste and encode.
-export const maxDuration = 300;
-
+export const maxDuration = 60;
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse<JobView | ApiError>> {
-  const { id } = await params;
-  if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Unknown job." }, { status: 404 });
+type Context = { params: Promise<{ id: string }> };
 
-  const record = await findJob(id);
-  if (!record) return NextResponse.json({ error: "Unknown job." }, { status: 404 });
-
+async function respond(context: Context, resume: boolean): Promise<NextResponse<JobView | ApiError>> {
   try {
-    return NextResponse.json(toView(await syncJob(record)));
-  } catch (error: unknown) {
+    const { id } = await context.params;
+    const record = UUID_PATTERN.test(id) ? await findJob(id) : null;
+    if (!record || (record.visitor && record.visitor !== (await currentVisitor()).id)) return NextResponse.json({ error: "Unknown job." }, { status: 404 });
+    // Legacy records get a worker on their first visit. Ordinary polling only reads state.
+    const next = resume || (!record.processing?.runId && record.processing?.state !== "paused") ? await queueJob(record) : record;
+    return NextResponse.json(toView(next), { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
     const { status, ...body } = describeError(error);
     return NextResponse.json(body, { status });
   }
 }
+
+export async function GET(_request: Request, context: Context) { return respond(context, false); }
+/** Resume collection/finishing of this exact job. Never submits another Scene. */
+export async function POST(_request: Request, context: Context) { return respond(context, true); }

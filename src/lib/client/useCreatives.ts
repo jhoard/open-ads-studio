@@ -5,6 +5,8 @@ import type { RecipeId } from "@/lib/recipes";
 import type { Creative, Objective } from "@/lib/studio";
 import { TERMINAL_STATUSES, type ApiError, type Brand, type JobView } from "@/lib/types";
 
+import { requestStatus } from "./status-request";
+
 const POLL_INTERVAL_MS = 3000;
 const STORAGE_KEY = "open-ads-studio.creatives";
 
@@ -25,6 +27,7 @@ export interface UseCreatives {
   error: string | null;
   submitting: boolean;
   create: (requests: CreateRequest[], objective: Objective) => Promise<boolean>;
+  checkStatus: (id: string) => Promise<void>;
   toggleApproved: (id: string) => void;
   setCopy: (id: string, text: string) => void;
   remove: (id: string) => void;
@@ -65,7 +68,7 @@ async function readJson<T>(response: Response): Promise<T | ApiError> {
   }
 }
 
-const isRunning = (creative: Creative): boolean => !creative.demo && !TERMINAL_STATUSES.includes(creative.status);
+const isRunning = (creative: Creative): boolean => !creative.demo && !creative.pollError && creative.processing?.state !== "paused" && !TERMINAL_STATUSES.includes(creative.status);
 
 /** Submit recipes, poll each running job, and keep the set across refreshes. */
 export function useCreatives(): UseCreatives {
@@ -88,31 +91,30 @@ export function useCreatives(): UseCreatives {
     if (loaded.current) store(creatives, approved, copy);
   }, [creatives, approved, copy]);
 
+  const poll = useCallback(async (id: string, resume = false): Promise<void> => {
+    const update = await requestStatus<JobView>(`/api/jobs/${id}`, id, { resume });
+    setCreatives((current) => current.map((creative) => creative.id !== id ? creative : "error" in update
+      ? { ...creative, pollError: update.error }
+      : { ...creative, ...update, pollError: null }));
+  }, []);
+
   const running = creatives.filter(isRunning).map((creative) => creative.id).join(",");
   useEffect(() => {
     if (!running) return;
-    const timer = setTimeout(async () => {
-      const ids = running.split(",");
-      const updates = await Promise.all(
-        ids.map(async (id) => {
-          try {
-            const response = await fetch(`/api/jobs/${id}`, { cache: "no-store" });
-            const body = await readJson<JobView>(response);
-            return "error" in body ? null : body;
-          } catch {
-            return null;
-          }
-        }),
-      );
-      setCreatives((current) =>
-        current.map((creative) => {
-          const update = updates.find((candidate) => candidate?.id === creative.id);
-          return update ? { ...creative, ...update } : creative;
-        }),
-      );
-    }, POLL_INTERVAL_MS);
-    return () => clearTimeout(timer);
-  }, [running, creatives]);
+    let stopped = false;
+    const timers = running.split(",").map((id) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const tick = async () => {
+        await poll(id);
+        if (!stopped) timer = setTimeout(tick, POLL_INTERVAL_MS);
+      };
+      timer = setTimeout(tick, POLL_INTERVAL_MS);
+      return () => clearTimeout(timer);
+    });
+    return () => { stopped = true; timers.forEach((clear) => clear()); };
+  }, [running, poll]);
+
+  const checkStatus = useCallback((id: string) => poll(id, true), [poll]);
 
   const create = useCallback(async (requests: CreateRequest[], objective: Objective): Promise<boolean> => {
     setSubmitting(true);
@@ -163,5 +165,5 @@ export function useCreatives(): UseCreatives {
     });
   }, []);
 
-  return { creatives, approved, copy, error, submitting, create, toggleApproved, setCopy, remove };
+  return { creatives, approved, copy, error, submitting, create, checkStatus, toggleApproved, setCopy, remove };
 }

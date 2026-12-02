@@ -22,7 +22,7 @@ export function Status({ creative }: { creative: Creative }) {
   return (
     <span className={`status status-${creative.status}`}>
       <span className="status-dot" />
-      {STATUS_LABEL[creative.status]}
+      {creative.pollError || creative.processing?.state === "paused" ? "Needs attention" : creative.status === "running" && creative.phase === "finishing" ? "Finishing" : STATUS_LABEL[creative.status]}
       {creative.queuePosition ? `, position ${creative.queuePosition}` : ""}
     </span>
   );
@@ -70,14 +70,16 @@ interface CreativeDetailProps {
   onCopyChange: (text: string) => void;
   onToggleApproved: () => void;
   onRemove: () => void;
+  onCheckStatus: () => void;
 }
 
 /** The selected creative's review controls: scores, copy line with the claims guard, approve. */
-export function CreativeDetail({ creative, approved, copy, copyLines, safety, onCopyChange, onToggleApproved, onRemove }: CreativeDetailProps) {
+export function CreativeDetail({ creative, approved, copy, copyLines, safety, onCopyChange, onToggleApproved, onRemove, onCheckStatus }: CreativeDetailProps) {
   const ready = isReady(creative);
   const blocked = claimsFor(copy, safety).status === "blocked";
   return (
     <div className="creative-detail">
+      {(creative.pollError || creative.processing?.message) && <p className="notice notice-error" role="alert">{creative.pollError || creative.processing?.message}</p>}
       {creative.errorMessage && <p className="notice notice-error">{creative.errorMessage}</p>}
       <div className="badges">
         {creative.labelMatch !== null && <span className="badge badge-ok">Label match {percent(creative.labelMatch)}</span>}
@@ -94,6 +96,7 @@ export function CreativeDetail({ creative, approved, copy, copyLines, safety, on
             {approved ? "Approved" : "Approve"}
           </button>
         )}
+        {!ready && !creative.demo && !["failed", "expired", "canceled"].includes(creative.status) && <button className="button button-secondary" type="button" onClick={onCheckStatus}>Check status</button>}
         <button className="button button-secondary" type="button" onClick={onRemove}>
           Remove
         </button>

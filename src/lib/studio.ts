@@ -1,7 +1,7 @@
 import type { BrandKit } from "@/lib/brand-kit";
 import type { ClaimsGuard } from "@/lib/claims-guard";
 import type { RecipeInfo } from "@/lib/recipes";
-import type { JobView, SceneDirection } from "@/lib/types";
+import type { JobView, ProcessingState, SceneDirection } from "@/lib/types";
 
 // What the studio page loads in one call. Client-safe: URLs only, no server paths.
 
@@ -60,6 +60,7 @@ export const FALLBACK_MESSAGES: Record<FallbackReason, string> = {
 
 /** A product uploaded by this visitor, as the browser sees it. */
 export interface UploadedProductView {
+  processing?: ProcessingState;
   id: string;
   name: string;
   status: "cutting" | "ready" | "failed";
@@ -89,6 +90,8 @@ export interface StudioData {
 
 /** A finished or in-flight creative on the Review step. */
 export interface Creative extends JobView {
+  /** Status-check failures are separate from the provider job status. */
+  pollError?: string | null;
   recipe: string;
   demo: boolean;
   /** Set when a live request fell back to an example render. */

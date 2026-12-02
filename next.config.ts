@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withWorkflow } from "workflow/next";
 
 const nextConfig: NextConfig = {
   experimental: { agentUpgrade: "security" },
@@ -11,6 +12,7 @@ const nextConfig: NextConfig = {
     "/api/brand": ["./node_modules/@sparticuz/chromium/bin/**", "./node_modules/playwright-core/**"],
     // Clip post-steps and exports run ffmpeg: the static Linux builds the installers resolve on Vercel.
     "/api/jobs/**": ["./node_modules/@ffmpeg-installer/linux-x64/**", "./node_modules/@ffprobe-installer/linux-x64/**"],
+    "/.well-known/workflow/**": ["./workflows/**", "./assets/**", "./node_modules/@ffmpeg-installer/linux-x64/**", "./node_modules/@ffprobe-installer/linux-x64/**"],
     "/api/export": ["./node_modules/@ffmpeg-installer/linux-x64/**", "./node_modules/@ffprobe-installer/linux-x64/**"],
   },
   // Example renders moved under /examples/directions; creatives saved in browsers still use the old paths.
@@ -22,4 +24,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withWorkflow(nextConfig);

@@ -331,6 +331,7 @@ export function Studio() {
                 onSelect={select}
                 onCopyChange={studio.setCopy}
                 onToggleApproved={toggleReviewApproval}
+                onCheckStatus={studio.checkStatus}
                 onRemove={removeReview}
               />
             )}

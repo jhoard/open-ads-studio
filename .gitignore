@@ -20,3 +20,4 @@ next-env.d.ts
 packages/board-bridge/.data/
 .vercel
 .env*
+/.swc

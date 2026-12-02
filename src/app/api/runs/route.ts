@@ -8,6 +8,7 @@ import { consumeRun, type RunKind } from "@/lib/server/limits";
 import { blockingReason } from "@/lib/server/live";
 import { isProductId, loadUpload } from "@/lib/server/products";
 import { RecipeInputError, catalogSource, startRecipe, uploadSource, type ProductSource } from "@/lib/server/runs";
+import { queueJob } from "@/lib/server/processing";
 import { currentVisitor } from "@/lib/server/visitor";
 import { FALLBACK_MESSAGES, type Creative, type FallbackReason } from "@/lib/studio";
 import type { ApiError, Brand } from "@/lib/types";
@@ -126,14 +127,14 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
 
   const existing = await findJobByKey(body.idempotencyKey);
   if (existing?.visitor && existing.visitor !== visitor.id) return fail(404, "That run is not in your workspace.");
-  if (existing) return NextResponse.json({ ...toView(existing), recipe: recipe.id, demo: false, productId });
+  if (existing) return NextResponse.json({ ...toView(await queueJob(existing)), recipe: recipe.id, demo: false, productId });
 
   const allowed = await consumeRun(runKind(recipe.id), visitor);
   if (!allowed.ok) return fallback(allowed.reason);
 
   try {
     const job = await startRecipe(brand, product, { recipe: recipe.id, directionId, seed: body.seed as number | undefined, sourceCreativeId: body.sourceCreativeId as string | undefined, idempotencyKey: body.idempotencyKey }, visitor.id);
-    return NextResponse.json({ ...toView(job), recipe: recipe.id, demo: false, productId }, { status: 201 });
+    return NextResponse.json({ ...toView(await queueJob(job)), recipe: recipe.id, demo: false, productId }, { status: 201 });
   } catch (error: unknown) {
     if (error instanceof RecipeInputError) return fail(422, error.message);
     const { status, ...rest } = describeError(error);

@@ -13,13 +13,14 @@ interface ReviewStepProps {
   onSelect: (id: string) => void;
   onCopyChange: (id: string, text: string) => void;
   onToggleApproved: (id: string) => void;
+  onCheckStatus: (id: string) => void;
   onRemove: (id: string) => void;
 }
 
 /** The line a creative starts with: the first suggestion for its objective. */
 export const defaultCopy = (creative: Creative, lines: Record<Objective, string[]>): string => creative.brand && creative.brand.id !== "tauvel" ? creative.brand.tagline || creative.brand.name : lines[creative.objective ?? "awareness"][0] ?? "";
 
-export function ReviewStep({ creatives, selected, approved, copy, copyLines, safety, onSelect, onCopyChange, onToggleApproved, onRemove }: ReviewStepProps) {
+export function ReviewStep({ creatives, selected, approved, copy, copyLines, safety, onSelect, onCopyChange, onToggleApproved, onRemove, onCheckStatus }: ReviewStepProps) {
   return (
     <section className="step" aria-labelledby="review-heading">
       <h1 id="review-heading" className="step-title">
@@ -46,6 +47,7 @@ export function ReviewStep({ creatives, selected, approved, copy, copyLines, saf
               safety={safetyForCreative(selected, safety)}
               onCopyChange={(text) => onCopyChange(selected.id, text)}
               onToggleApproved={() => onToggleApproved(selected.id)}
+              onCheckStatus={() => onCheckStatus(selected.id)}
               onRemove={() => onRemove(selected.id)}
             />
           )}

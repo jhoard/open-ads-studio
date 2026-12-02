@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MaskBox } from "@/lib/glyph-mask";
 import type { UploadedProductView } from "@/lib/studio";
 import type { ApiError } from "@/lib/types";
+
+import { requestStatus } from "./status-request";
 
 const POLL_INTERVAL_MS = 2500;
 const STORAGE_KEY = "open-ads-studio.upload";
@@ -14,6 +16,7 @@ export interface UseUploadedProduct {
   error: string | null;
   upload: (file: File, name: string) => Promise<void>;
   saveMask: (boxes: MaskBox[], threshold: number) => Promise<boolean>;
+  checkStatus: () => Promise<void>;
   forget: () => void;
 }
 
@@ -40,13 +43,16 @@ export function useUploadedProduct(): UseUploadedProduct {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (id: string): Promise<void> => {
-    const body = await readJson<UploadedProductView>(await fetch(`/api/products/${id}`, { cache: "no-store" }));
+  const rememberedId = useRef<string | null>(null);
+
+  const load = useCallback(async (id: string, resume = false): Promise<void> => {
+    rememberedId.current = id;
+    const body = await requestStatus<UploadedProductView>(`/api/products/${id}`, id, { resume });
     if (!("id" in body)) {
-      remember(null);
-      setProduct(null);
+      setError(body.error);
       return;
     }
+    setError(null);
     setProduct(body);
   }, []);
 
@@ -62,10 +68,10 @@ export function useUploadedProduct(): UseUploadedProduct {
 
   // Poll while BiRefNet cuts the product out.
   useEffect(() => {
-    if (product?.status !== "cutting") return;
+    if (product?.status !== "cutting" || error || product.processing?.state === "paused") return;
     const timer = setTimeout(() => void load(product.id).catch(() => undefined), POLL_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [product, load]);
+  }, [product, load, error]);
 
   const upload = useCallback(async (file: File, name: string): Promise<void> => {
     setBusy(true);
@@ -79,6 +85,7 @@ export function useUploadedProduct(): UseUploadedProduct {
         setError(body.error);
         return;
       }
+      rememberedId.current = body.id;
       remember(body.id);
       setProduct(body);
     } catch {
@@ -116,11 +123,16 @@ export function useUploadedProduct(): UseUploadedProduct {
     [product],
   );
 
+  const checkStatus = useCallback(async () => {
+    if (rememberedId.current) await load(rememberedId.current, true);
+  }, [load]);
+
   const forget = useCallback((): void => {
+    rememberedId.current = null;
     remember(null);
     setProduct(null);
     setError(null);
   }, []);
 
-  return { product, busy, error, upload, saveMask, forget };
+  return { product, busy, error, upload, saveMask, checkStatus, forget };
 }

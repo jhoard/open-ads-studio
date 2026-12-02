@@ -5,3 +5,9 @@
 /docs/HANDOFF-brand-neutral.md
 /.playwright-cli/
 /output/
+/var/
+/.swc/
+/.playwright-mcp/
+/.next/
+/.env
+/.env.*

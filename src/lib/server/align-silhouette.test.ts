@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import sharp from "sharp";
-import { silhouetteBox } from "./align-silhouette";
+import { checkSilhouetteFit, silhouetteBox } from "./align-silhouette";
 
 async function cutout(width: number, height: number, body: { x: number; y: number; w: number; h: number }, speck?: { x: number; y: number }): Promise<string> {
   const alpha = Buffer.alloc(width * height);
@@ -23,4 +23,10 @@ test("silhouetteBox finds the product body and ignores a stray speck", async () 
 test("silhouetteBox refuses an empty cutout", async () => {
   const file = await cutout(200, 300, { x: 0, y: 0, w: 0, h: 0 });
   await assert.rejects(silhouetteBox(file), /no product/);
+});
+
+test("silhouette fitting refuses the two-views-to-one distortion found in the shirt incident", () => {
+  assert.throws(() => checkSilhouetteFit(0.44, 0.89), /one product from one angle/);
+  assert.throws(() => checkSilhouetteFit(0.89, 0.44));
+  assert.doesNotThrow(() => checkSilhouetteFit(0.8, 0.85));
 });

@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import sharp, { type Metadata } from "sharp";
 import { MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyph-mask";
 import type { UploadedProductView } from "@/lib/studio";
-import { TERMINAL_STATUSES, type JobStatus } from "@/lib/types";
+import { TERMINAL_STATUSES, type JobStatus, type ProcessingState } from "@/lib/types";
 import { MAX_UPLOAD_BYTES } from "./config";
 import { localFile, store, workDir } from "./store";
 import { buildWorkflow } from "./workflows";
@@ -22,6 +22,7 @@ const MAX_NAME_LENGTH = 60;
 const PRODUCT_ID_PATTERN = /^[0-9a-f-]{36}$/i;
 
 export interface UploadedProduct {
+  processing?: ProcessingState;
   id: string;
   visitor: string;
   name: string;
@@ -54,6 +55,7 @@ const saveUpload = (product: UploadedProduct): Promise<boolean> => store().write
 export function toProductView(product: UploadedProduct): UploadedProductView {
   const file = (name: string): string => `/api/products/${product.id}/file/${name}`;
   return {
+    processing: product.processing,
     id: product.id,
     name: product.name,
     status: product.status,
@@ -92,9 +94,9 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
   const { png, width, height } = await normalise(data);
   const id = randomUUID();
   await store().putFile(productKey(id, "photo.png"), png, "image/png");
-  const client = new Comfy();
+  const client = new Comfy({ timeoutMs: 30_000 });
   const workflow = await buildWorkflow(client, "cutout", { imagePath: await localFile(productKey(id, "photo.png")), aspect: "3:4", prompt: "", seed: 0 });
-  const submitted = await client.submit(workflow);
+  const submitted = await client.submit(workflow, { idempotencyKey: `${id}:upload-cutout` });
   const name = rawName.replace(/[^\p{L}\p{N} .,&'-]/gu, "").trim().slice(0, MAX_NAME_LENGTH) || "Your product";
   const product: UploadedProduct = {
     id,
@@ -117,7 +119,7 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
 /** Poll the cutout; when it lands, store it and compose the packshot on a neutral ground. */
 export async function syncUpload(product: UploadedProduct): Promise<UploadedProduct> {
   if (product.status !== "cutting") return product;
-  const job = await new Comfy().jobs.get(product.cutoutJobId);
+  const job = await new Comfy({ timeoutMs: 30_000 }).jobs.get(product.cutoutJobId);
   if (!TERMINAL_STATUSES.includes(job.status as JobStatus)) return product;
   const output = job.status === "succeeded" ? job.getOutputs("3").find((candidate) => candidate.contentType.startsWith("image/")) : undefined;
   if (!output) {
@@ -127,7 +129,7 @@ export async function syncUpload(product: UploadedProduct): Promise<UploadedProd
   }
   const local = workDir("products", product.id, "cutout-download.png");
   await mkdir(workDir("products", product.id), { recursive: true });
-  await output.toFile(local);
+  await output.toFile(local, { timeoutMs: 45_000 });
   // The cutout comes back at the photo's size; keep it exactly aligned with the photo.
   const cutout = await sharp(local).ensureAlpha().resize(product.width, product.height, { fit: "fill" }).png().toBuffer();
   const opaque = await coverage(cutout);
@@ -179,3 +181,15 @@ export const UPLOAD_FILES = { photo: "photo.png", packshot: "packshot.png", mask
 export type UploadFile = keyof typeof UPLOAD_FILES;
 
 export const readUploadFile = (product: UploadedProduct, file: UploadFile): Promise<Buffer | null> => store().readFile(productKey(product.id, UPLOAD_FILES[file]));
+
+/** Save only processing metadata, keeping mask edits and finished uploads intact. */
+export async function updateUploadProcessing(id: string, visitor: string, processing: ProcessingState): Promise<UploadedProduct> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const stored = await store().readJson<UploadedProduct>(productKey(id));
+    if (!stored || stored.value.visitor !== visitor) throw new Error("Unknown product.");
+    if (stored.value.status !== "cutting") return stored.value;
+    const next = { ...stored.value, processing };
+    if (await store().writeJson(productKey(id), next, { ifMatch: stored.etag })) return next;
+  }
+  throw new Error("Could not save upload progress.");
+}
