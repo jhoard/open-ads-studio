@@ -92,7 +92,8 @@ export async function consumeRun(kind: RunKind, visitor: Visitor): Promise<{ ok:
 /** Spend one from the visitor's cookie and IP counters at once. Decided by limit()'s atomic result, so parallel requests cannot all pass a check made before counting. */
 async function spendAll(limiter: Ratelimit, visitor: Visitor): Promise<boolean> {
   const results = await Promise.all(ids(visitor).map((id) => limiter.limit(id)));
-  return results.every((result) => result.success);
+  // Upstash allows a request when Redis times out; a guard must fail closed instead.
+  return results.every((result) => result.success && result.reason !== "timeout");
 }
 
 /** Spend one upload; false when this visitor has used today's uploads. */
