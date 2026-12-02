@@ -161,6 +161,7 @@ export function Studio() {
   const selected = pool.find((creative) => creative.id === selectedId) ?? pool[0] ?? null;
 
   // Scenes that suit the product: packaging stands, apparel hangs or lies flat. Falls back to the catalog when the kit has none.
+  const locked = live?.reason === "invite-required";
   const productType: ProductType = choice === "upload" ? (uploads.product?.productType ?? "packaging") : "packaging";
   const catalog = data && brand ? (brand.source === "cached" ? data.directionCatalog : neutralDirections(data.directionCatalog)) : [];
   const createDirections = brand ? directionsForProduct(brand.sceneDirections, catalog, productType) : [];
@@ -284,15 +285,15 @@ export function Studio() {
           ))}
         </ol>
         <div className="rail-bottom">
-          {data && <p className="mode-pill" data-mode={live?.live ? "live" : "demo"}><span className="mode-dot" aria-hidden="true" />{live?.live ? "Live generation" : "Demo workspace"}</p>}
-          <p>{live?.live ? "Powered by ComfyUI" : "Example renders. No generation."}</p>
+          {data && <p className="mode-pill" data-mode={live?.live ? "live" : "demo"}><span className="mode-dot" aria-hidden="true" />{live?.live ? "Live generation" : locked ? "Invite needed" : "Demo workspace"}</p>}
+          <p>{live?.live ? "Powered by ComfyUI" : locked ? "Enter your code to generate." : "Example renders. No generation."}</p>
         </div>
       </nav>
 
       <main className="controls" id="studio-editor" ref={controlsRef} tabIndex={-1}>
         <div className="workspace-context"><span>{brand?.name ?? "Workspace"}</span><span>{String(step + 1).padStart(2, "0")} / 05</span></div>
         {loadError && <p className="notice notice-error" role="alert">{loadError}</p>}
-        {live && <LiveBanner live={live} lastFallback={lastFallback} />}
+        {live && <LiveBanner live={live} lastFallback={lastFallback} onUnlocked={refreshLive} />}
         {data && brand ? (
           <>
             {step === BRAND && <BrandStep kit={brand} catalog={brand.source === "cached" ? data.directionCatalog : neutralDirections(data.directionCatalog)} onKit={updateBrand} sample={data.brand} />}
@@ -305,6 +306,7 @@ export function Studio() {
                   <UploadPanel
                     uploads={uploads}
                     live={Boolean(live?.live)}
+                    inviteRequired={live?.reason === "invite-required"}
                     boxes={boxes}
                     threshold={threshold}
                     onBoxes={setBoxes}

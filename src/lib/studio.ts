@@ -37,7 +37,7 @@ export function safetyForCreative(creative: Pick<Creative, "brand" | "productId"
 }
 
 /** Why the studio is or is not generating right now, and what this visitor has left today. */
-export type FallbackReason = "demo-mode" | "no-key" | "no-guard" | "visitor-scene" | "visitor-video" | "global" | "comfy-error";
+export type FallbackReason = "demo-mode" | "no-key" | "no-guard" | "invite-required" | "visitor-scene" | "visitor-video" | "global" | "comfy-error";
 
 export interface LiveStatus {
   live: boolean;
@@ -56,6 +56,7 @@ export const FALLBACK_MESSAGES: Record<FallbackReason, string> = {
   "visitor-scene": "You have used today's Scene runs. Showing example renders until tomorrow.",
   "visitor-video": "You have used today's video runs. Showing example renders until tomorrow.",
   global: "Today's shared run budget is used up. Showing example renders until tomorrow.",
+  "invite-required": "Enter your invite code to generate live. Until then, Tauvel shows example renders.",
   "comfy-error": "Comfy Cloud could not take the job, so this is an example render.",
 };
 

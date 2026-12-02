@@ -5,7 +5,7 @@ import { findRecipe, type RecipeId } from "@/lib/recipes";
 import { loadBrand, loadProduct } from "@/lib/server/catalog";
 import { describeError, findJobByKey, toView } from "@/lib/server/jobs";
 import { consumeRun, type RunKind } from "@/lib/server/limits";
-import { blockingReason } from "@/lib/server/live";
+import { accessReason, blockingReason } from "@/lib/server/live";
 import { isProductId, loadUpload } from "@/lib/server/products";
 import { RecipeInputError, catalogSource, startRecipe, uploadSource, type ProductSource } from "@/lib/server/runs";
 import { queueJob } from "@/lib/server/processing";
@@ -38,6 +38,7 @@ const UPLOAD_UNAVAILABLE: Record<FallbackReason, string> = {
   "demo-mode": "Live generation is turned off on this deployment.",
   "no-key": "Live generation is temporarily unavailable.",
   "no-guard": "Live generation is temporarily unavailable.",
+  "invite-required": "Enter your invite code to generate with your own product.",
   "visitor-scene": "You have used today's Scene runs. Try again tomorrow.",
   "visitor-video": "You have used today's video runs. Try again tomorrow.",
   global: "Today's shared run budget is used up. Try again tomorrow.",
@@ -109,7 +110,7 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
   const directionId = body.directionId as string | undefined;
   const fallback = (reason: FallbackReason): NextResponse<Creative | ApiError> => productId === CATALOG_PRODUCT
     ? NextResponse.json({ ...demoCreative(recipe.id, body.idempotencyKey as string, directionId, reason, productId), brand })
-    : fail(reason === "visitor-scene" || reason === "visitor-video" || reason === "global" ? 429 : 503, UPLOAD_UNAVAILABLE[reason]);
+    : fail(reason === "visitor-scene" || reason === "visitor-video" || reason === "global" ? 429 : reason === "invite-required" ? 403 : 503, UPLOAD_UNAVAILABLE[reason]);
 
   let product: ProductSource;
   if (productId === CATALOG_PRODUCT) {
@@ -122,7 +123,7 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
     product = uploadSource(upload);
   }
 
-  const blocked = blockingReason();
+  const blocked = blockingReason() ?? (await accessReason());
   if (blocked) return fallback(blocked);
 
   const existing = await findJobByKey(body.idempotencyKey);

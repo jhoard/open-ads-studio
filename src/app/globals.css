@@ -1403,6 +1403,8 @@ input[aria-invalid="true"] { border-color: var(--color-error); }
   background: color-mix(in srgb, var(--color-warn) 12%, transparent);
 }
 .live-banner-note { margin-top: var(--space-1); color: var(--color-warn); }
+.invite-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.invite-form .input { font-family: var(--font-mono, monospace); letter-spacing: 0.04em; text-transform: uppercase; }
 
 .upload-form, .upload-panel { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .upload-form input[type="file"] { font: inherit; font-size: var(--text-sm); color: var(--color-muted); }

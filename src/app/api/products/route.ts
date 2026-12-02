@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { MAX_UPLOAD_BYTES } from "@/lib/server/config";
 import { describeError } from "@/lib/server/jobs";
 import { consumeUpload } from "@/lib/server/limits";
-import { blockingReason } from "@/lib/server/live";
+import { accessReason, blockingReason } from "@/lib/server/live";
 import { parseProductType } from "@/lib/scene-staging";
 import { UploadError, createUpload, toProductView } from "@/lib/server/products";
 import { queueUpload } from "@/lib/server/processing";
@@ -22,6 +22,7 @@ export async function POST(request: Request): Promise<NextResponse<UploadedProdu
   if (declared > MAX_UPLOAD_BYTES + FORM_OVERHEAD_BYTES) return NextResponse.json({ error: "The photo is larger than 10 MB." }, { status: 413 });
   const blocked = blockingReason();
   if (blocked) return NextResponse.json({ error: `${FALLBACK_MESSAGES[blocked]} Your own product needs live generation.` }, { status: 503 });
+  if (await accessReason()) return NextResponse.json({ error: "Enter your invite code to upload your own product." }, { status: 403 });
 
   let form: FormData;
   try {

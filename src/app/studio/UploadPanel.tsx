@@ -14,6 +14,8 @@ const PRODUCT_TYPE_LABEL: Record<ProductType, string> = { packaging: "Packaging"
 interface UploadPanelProps {
   uploads: UseUploadedProduct;
   live: boolean;
+  /** Live is on but this browser has not entered an invite code yet. */
+  inviteRequired: boolean;
   boxes: MaskBox[];
   threshold: number;
   onBoxes: (boxes: MaskBox[]) => void;
@@ -22,7 +24,7 @@ interface UploadPanelProps {
   onConfirm: (confirmed: boolean) => void;
 }
 
-export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThreshold, protectConfirmed, onConfirm }: UploadPanelProps) {
+export function UploadPanel({ uploads, live, inviteRequired, boxes, threshold, onBoxes, onThreshold, protectConfirmed, onConfirm }: UploadPanelProps) {
   const { product, busy, error } = uploads;
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
@@ -40,6 +42,9 @@ export function UploadPanel({ uploads, live, boxes, threshold, onBoxes, onThresh
     void uploads.upload(file, name, productType);
   };
 
+  if (inviteRequired) {
+    return <p className="notice">Your own product needs live generation. Enter your invite code in the banner above to upload.</p>;
+  }
   if (!live) {
     return <p className="notice">Your own product needs live generation, which is off right now. Tauvel works with the example renders.</p>;
   }

@@ -7,9 +7,11 @@ import type { Visitor } from "./visitor";
 
 export type RunKind = "scene" | "video";
 
-export const DAILY_LIMITS = { scene: 10, video: 3, global: 150 } as const;
+export const DAILY_LIMITS = { scene: 10, video: 3, global: 30 } as const;
 /** Uploads each run a cutout on Comfy Cloud; cheap, but capped too. */
 export const DAILY_UPLOADS = 5;
+/** Wrong invite codes a visitor may try per day, so codes cannot be guessed. */
+export const DAILY_INVITE_ATTEMPTS = 10;
 const WINDOW = "1 d";
 
 export interface Allowance {
@@ -37,6 +39,7 @@ interface Limiters {
   video: Ratelimit;
   global: Ratelimit;
   upload: Ratelimit;
+  invite: Ratelimit;
 }
 
 let limiters: Limiters | null | undefined;
@@ -46,7 +49,7 @@ function getLimiters(): Limiters | null {
   const redis = redisFromEnv();
   const make = (limit: number, prefix: string): Ratelimit => new Ratelimit({ redis: redis as Redis, limiter: Ratelimit.fixedWindow(limit, WINDOW), prefix: `oas:${prefix}`, analytics: false });
   limiters = redis
-    ? { scene: make(DAILY_LIMITS.scene, "scene"), video: make(DAILY_LIMITS.video, "video"), global: make(DAILY_LIMITS.global, "global"), upload: make(DAILY_UPLOADS, "upload") }
+    ? { scene: make(DAILY_LIMITS.scene, "scene"), video: make(DAILY_LIMITS.video, "video"), global: make(DAILY_LIMITS.global, "global"), upload: make(DAILY_UPLOADS, "upload"), invite: make(DAILY_INVITE_ATTEMPTS, "invite") }
     : null;
   return limiters;
 }
@@ -92,5 +95,14 @@ export async function consumeUpload(visitor: Visitor): Promise<boolean> {
   if (!l) return true;
   if ((await remainingFor(l.upload, ids(visitor))) <= 0) return false;
   await Promise.all(ids(visitor).map((id) => l.upload.limit(id)));
+  return true;
+}
+
+/** Spend one invite-code attempt; false when this visitor has used today's attempts. No caps locally. */
+export async function consumeInviteAttempt(visitor: Visitor): Promise<boolean> {
+  const l = getLimiters();
+  if (!l) return true;
+  if ((await remainingFor(l.invite, ids(visitor))) <= 0) return false;
+  await Promise.all(ids(visitor).map((id) => l.invite.limit(id)));
   return true;
 }
