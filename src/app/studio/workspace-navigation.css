@@ -1,0 +1,158 @@
+.studio-app {
+  --studio-topbar-height: 64px;
+  min-height: 100dvh;
+}
+
+.studio-topbar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: var(--studio-topbar-height);
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-canvas);
+}
+
+.studio-wordmark {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.studio-wordmark-detail {
+  margin-left: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.studio-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.studio-switcher a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.studio-switcher a:hover {
+  color: var(--color-ink);
+  background: var(--color-raised);
+}
+
+.studio-switcher a[aria-current="page"] {
+  color: var(--color-ink);
+  background: var(--color-raised);
+  border-color: var(--color-line-strong);
+  font-weight: 650;
+}
+
+.studio-switcher a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ads-app .ads-shell {
+  height: calc(100dvh - var(--studio-topbar-height));
+  min-height: 0;
+}
+
+.ads-app .ads-shell > .rail {
+  padding-top: 24px;
+}
+
+.ads-app .ads-shell > .controls {
+  padding-top: 24px;
+}
+
+@media (max-width: 800px) {
+  .studio-topbar {
+    gap: 12px;
+    padding-inline: 16px;
+  }
+
+  .studio-switcher a {
+    padding-inline: 12px;
+  }
+
+  .ads-app .ads-shell {
+    height: auto;
+    min-height: calc(100dvh - var(--studio-topbar-height));
+  }
+
+  .ads-app .ads-shell > .rail {
+    display: block;
+    padding: 8px 16px;
+  }
+
+  .ads-app .ads-shell > .rail ol {
+    gap: 4px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .ads-app .ads-shell > .rail button {
+    min-height: 44px;
+    padding: 8px 2px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .ads-app .ads-shell .step-number,
+  .ads-app .ads-shell .rail-bottom {
+    display: none;
+  }
+
+  .ads-app .ads-shell > .controls {
+    padding-top: 24px;
+  }
+
+  .ads-app .ads-shell .step-nav {
+    position: static;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 460px) {
+  .studio-wordmark-detail {
+    display: none;
+  }
+
+  .studio-wordmark {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 350px) {
+  .studio-topbar {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+
+  .studio-switcher a {
+    padding-inline: 8px;
+  }
+}

@@ -7,9 +7,14 @@ import type { LiveStatus } from "@/lib/studio";
 import { TERMINAL_STATUSES } from "@/lib/types";
 import { InviteForm } from "../studio/InviteForm";
 import { WorkspaceNav } from "../studio/WorkspaceNav";
+import { packagingCollections } from "@/lib/packaging-workspace";
+import { BriefEditor } from "./BriefEditor";
+import { SavedBrief } from "./SavedBrief";
+import "./packaging.css";
 
 const DRAFT_KEY = "open-ads-studio.packaging-brief";
 const SELECTED_KEY = "open-ads-studio.packaging-selected";
+type WorkspaceView = "brief" | "concepts" | "refine";
 const statusLabel = (concept: PackagingConceptView): string => concept.submissionError || concept.job?.processing?.state === "paused" ? "Needs attention" : !concept.job ? "Submitting" : ({ queued: "Queued", running: "Generating", canceling: "Canceling", succeeded: "Ready", failed: "Failed", canceled: "Canceled", expired: "Expired" })[concept.job.status];
 const pending = (concept: PackagingConceptView) => !concept.submissionError && (!concept.job || (!TERMINAL_STATUSES.includes(concept.job.status) && concept.job.processing?.state !== "paused"));
 
@@ -34,14 +39,27 @@ export function PackagingStudio() {
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [view, setView] = useState<WorkspaceView>("brief");
+  const [compare, setCompare] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const briefHeading = useRef<HTMLHeadingElement>(null);
+  const viewHeading = useRef<HTMLHeadingElement>(null);
+  const firstResponse = useRef(true);
+  const focusView = useRef(false);
+  const navigate = (next: WorkspaceView) => {
+    firstResponse.current = false;
+    focusView.current = true;
+    setView(next); setError(null); setNotice(null);
+    if (next === view) { viewHeading.current?.focus({ preventScroll: true }); window.scrollTo({ top: 0, behavior: "instant" }); }
+  };
 
   const refresh = useCallback(async () => {
     try {
       const response = await jsonRequest<{ concepts: PackagingConceptView[]; live: LiveStatus }>("/api/packaging", {}, 20000);
       setConcepts(response.concepts); setLive(response.live); setConnectionError(null);
+      if (firstResponse.current) { setView(response.concepts.length ? "concepts" : "brief"); firstResponse.current = false; }
     } catch { setConnectionError("Could not check your saved concepts. Check status to reconnect; accepted jobs continue in the background."); }
+    finally { setHistoryLoaded(true); }
   }, []);
   useEffect(() => {
     try {
@@ -53,6 +71,13 @@ export function PackagingStudio() {
   }, [refresh]);
   useEffect(() => { if (loaded) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(brief)); } catch { /* The current form still works. */ } } }, [brief, loaded]);
   useEffect(() => { if (selectedId) { try { localStorage.setItem(SELECTED_KEY, selectedId); } catch { /* Selection can remain in memory. */ } } }, [selectedId]);
+  useEffect(() => {
+    if (focusView.current) {
+      focusView.current = false;
+      viewHeading.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [view, selectedId]);
   const hasPending = concepts.some(pending);
   useEffect(() => {
     if (!hasPending || connectionError) return;
@@ -64,10 +89,18 @@ export function PackagingStudio() {
   }, [hasPending, connectionError, refresh]);
 
   const selected = concepts.find(c => c.id === selectedId) ?? concepts[0] ?? null;
+  const collections = packagingCollections(concepts);
+  const collection = collections.find(group => group.concepts.some(c => c.id === selected?.id)) ?? collections[0];
+  const parent = concepts.find(c => c.id === selected?.parentId);
+  const readyCount = concepts.filter(c => c.job?.status === "succeeded").length;
+  const pendingCount = concepts.filter(pending).length;
+  const attentionCount = concepts.length - readyCount - pendingCount;
+  const summary = concepts.length ? `${readyCount} ready${pendingCount ? `, ${pendingCount} generating` : ""}${attentionCount ? `, ${attentionCount} need attention` : ""}.` : historyLoaded ? "No concepts yet." : "Loading saved concepts.";
   let valid = false;
-  try { readPackagingBrief(brief); valid = true; } catch { /* Show the missing requirements beside the action. */ }
+  let validationMessage = "";
+  try { readPackagingBrief(brief); valid = true; } catch (error) { validationMessage = error instanceof Error ? error.message : "Review the required fields."; }
   const update = <K extends keyof PackagingBrief>(key: K, value: PackagingBrief[K]) => setBrief(current => ({ ...current, [key]: value }));
-  const adopt = (next: PackagingBrief, message: string) => { setBrief(next); setColors(next.palette.join(", ")); setNotice(message); setError(null); briefHeading.current?.focus(); };
+  const adopt = (next: PackagingBrief, message: string) => { setBrief(next); setColors(next.palette.join(", ")); navigate("brief"); setNotice(message); };
 
   const importMarkdown = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]; event.target.value = "";
@@ -103,7 +136,7 @@ export function PackagingStudio() {
       const results = await Promise.allSettled(PACKAGING_DIRECTIONS.map(direction => jsonRequest<PackagingConceptView>("/api/packaging",post({ requestKey: crypto.randomUUID(), brief: reviewed, direction: direction.id }))));
       const accepted = results.flatMap(r => r.status === "fulfilled" ? [r.value] : []);
       const failures = results.flatMap(r => r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : "A concept could not be submitted."] : []);
-      if (accepted.length) { setSelectedId(accepted[0].id); setConcepts(current => [...accepted,...current.filter(c=>!accepted.some(a=>a.id===c.id))]); setNotice(`${accepted.length} concept requests saved. You can leave this page while they generate.`); }
+      if (accepted.length) { setSelectedId(accepted[0].id); setConcepts(current => [...accepted,...current.filter(c=>!accepted.some(a=>a.id===c.id))]); navigate("concepts"); setNotice(`${accepted.length} concept requests saved. You can leave this page while they generate.`); }
       if (failures.length) setError([...new Set(failures)].join(" "));
       await refresh();
     } catch (error) { setError(error instanceof Error ? error.message : "Could not submit the concepts."); }
@@ -114,7 +147,8 @@ export function PackagingStudio() {
     setBusy("refine"); setError(null);
     try {
       const concept = await jsonRequest<PackagingConceptView>("/api/packaging",post({requestKey:crypto.randomUUID(),parentId:selected.id,feedback}));
-      setConcepts(current=>[concept,...current]); setSelectedId(concept.id); setFeedback(""); setNotice("Revision saved. The original concept remains in your history.");
+      focusView.current = true;
+      setConcepts(current=>[concept,...current]); setSelectedId(concept.id); setFeedback(""); setCompare(false); setNotice("Revision saved. The original concept remains in your history.");
     } catch (error) { setError(error instanceof Error ? error.message : "Could not submit the revision."); }
     finally { setBusy(null); }
   };
@@ -129,6 +163,7 @@ export function PackagingStudio() {
     setBusy("regenerate"); setError(null);
     try {
       const concept = await jsonRequest<PackagingConceptView>("/api/packaging",post({requestKey:crypto.randomUUID(),brief:selected.brief,direction:selected.direction}));
+      focusView.current = true;
       setConcepts(current=>[concept,...current]); setSelectedId(concept.id); setNotice("A new concept is generating. The failed attempt remains in your history.");
     } catch (error) { setError(error instanceof Error ? error.message : "Could not submit this direction."); }
     finally { setBusy(null); }
@@ -138,81 +173,93 @@ export function PackagingStudio() {
     setBusy("export"); setError(null);
     try {
       const response = await fetch(`/api/packaging/${selected.id}/export`,{signal:AbortSignal.timeout(70000)});
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || "Could not prepare the concept pack. Check status and try again.");
+      }
       const href = URL.createObjectURL(await response.blob()); const link=document.createElement("a"); link.href=href; link.download=`${selected.brief.productName}-${selected.direction}.zip`; link.click(); setTimeout(()=>URL.revokeObjectURL(href),1000);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not export this concept."); }
     finally { setBusy(null); }
   };
-  const select = (id: string) => { setSelectedId(id); setFeedback(""); };
+  const select = (id: string) => { setSelectedId(id); setFeedback(""); setCompare(false); navigate("refine"); };
   const ready = selected?.job?.status === "succeeded" && Boolean(selected.job.outputUrl);
-  return <div className="shell packaging-shell">
-    <a className="skip-link" href="#packaging-brief">Skip to packaging brief</a>
-    <nav className="rail" aria-label="Studio navigation">
-      <p className="rail-mark"><span>Open Ads<span className="wordmark-dot" aria-hidden="true">.</span></span><span className="rail-subtitle">Studio</span></p>
-      <WorkspaceNav current="packaging" />
-      <div className="packaging-rail-guide"><p>From brief to packaging.</p><ol><li>Review the brief</li><li>Explore three directions</li><li>Refine and export</li></ol></div>
-      <div className="rail-bottom"><p>Concept visuals for design review.</p></div>
-    </nav>
-    <main className="controls packaging-controls" id="packaging-brief">
-      <h1 className="step-title">Packaging concepts</h1>
-      <p className="step-lede">Turn a client brief into three packaging directions. Choose one, refine it, and export the concept.</p>
-      {live?.reason === "invite-required" && <div className="packaging-access"><p className="notice">Enter your invite code to generate. You can review your brief first.</p><InviteForm onUnlocked={()=>void refresh()} /></div>}
+  const copyToDraft = () => {
+    if (selected) adopt({ ...selected.brief, palette: [...selected.brief.palette] }, "Saved brief copied to your draft. Changes apply to a new concept set, not existing concepts.");
+  };
+  const conceptTile = (concept: PackagingConceptView) => <article className="packaging-concept" key={concept.id}>
+    <button className="packaging-concept-select" onClick={() => select(concept.id)} aria-label={`Review ${concept.brief.productName}, ${concept.direction}, revision ${concept.revision}`}>
+      {concept.job?.outputUrl ? <img src={concept.job.outputUrl} alt={`${concept.brief.productName}: ${concept.direction} packaging concept`} /> : <span className="packaging-concept-placeholder">{statusLabel(concept)}<span className="hint">Your request is saved.</span></span>}
+      <span className="packaging-concept-caption"><strong>{PACKAGING_DIRECTIONS.find(d => d.id === concept.direction)?.name}</strong><span>{statusLabel(concept)}{concept.revision > 0 ? ` · Revision ${concept.revision}` : ""}</span><span className="packaging-review-label">Review concept</span></span>
+    </button>
+  </article>;
+  return <div className="studio-app packaging-app">
+    <a className="skip-link" href="#packaging-workspace">Skip to packaging workspace</a>
+    <WorkspaceNav current="packaging" />
+    <main id="packaging-workspace" className="packaging-main" tabIndex={-1}>
+      <div className="packaging-page-heading"><h1>Packaging</h1><span className="packaging-count">{summary}</span></div>
+      <nav className="packaging-task-nav" aria-label="Packaging workflow">
+        {(["brief", "concepts", "refine"] as const).map((entry, index) => <button key={entry} type="button" aria-current={view === entry ? "step" : undefined} aria-controls="packaging-view" disabled={entry === "refine" && !selected} onClick={() => navigate(entry)}><span className="packaging-task-number" aria-hidden="true">{index + 1}</span>{entry === "brief" ? "Brief" : entry === "concepts" ? "Concepts" : "Refine"}</button>)}
+      </nav>
+      <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{notice ? `${notice} ${summary}` : summary}</p>
+      {connectionError && <div className="packaging-connection notice notice-error" role="alert"><p>{connectionError}</p><button className="button button-secondary" onClick={() => void refresh()}>Check status</button></div>}
+      {live?.reason === "invite-required" && <div className="packaging-access"><p>Enter your invite code to generate. Your brief and saved work remain available.</p><InviteForm onUnlocked={() => void refresh()} /></div>}
       {live && !live.live && live.reason !== "invite-required" && <p className="notice">{live.message}</p>}
-      <section className="packaging-import" aria-labelledby="packaging-import-heading">
-        <h2 className="step-subtitle" id="packaging-import-heading">Start with your brief</h2>
-        <form onSubmit={event=>{event.preventDefault();void importWebsite();}}>
-          <label className="field" htmlFor="packaging-url">Brand website</label>
-          <div className="inline-form"><input id="packaging-url" className="input" value={url} onChange={e=>setUrl(e.target.value)} placeholder="yourbrand.com" inputMode="url" maxLength={300} /><button className="button button-secondary" disabled={Boolean(busy)||!url.trim()}>{busy==="website"?"Importing…":"Import website"}</button></div>
-        </form>
-        <button id="upload-packaging-brief" className="link-button" type="button" disabled={Boolean(busy)} onClick={()=>fileInput.current?.click()}>Upload a client brief (.md)</button>
-        <input ref={fileInput} type="file" accept=".md,text/markdown,text/plain" className="visually-hidden" onChange={importMarkdown} aria-label="Client brief Markdown file" />
-        <p className="hint">Or write the brief below. No product photo required.</p>
+      <section className="packaging-view" id="packaging-view" aria-labelledby="packaging-view-heading">
+        <div className="packaging-view-heading">
+          <div><h2 id="packaging-view-heading" ref={viewHeading} tabIndex={-1}>{view === "brief" ? "Your brief" : view === "concepts" ? "Explore the directions" : selected ? `${PACKAGING_DIRECTIONS.find(d => d.id === selected.direction)?.name}${selected.revision ? ` / Revision ${selected.revision}` : ""}` : "Refine a concept"}</h2><p>{view === "brief" ? "Import a source, then review the essentials. No product photo required." : view === "concepts" ? collection ? `${collection.brief.brandName} · ${collection.brief.productName} · ${PACKAGING_FORMATS[collection.brief.format]}` : "Your packaging directions will appear here." : selected ? `${selected.brief.brandName} · ${selected.brief.productName} · ${PACKAGING_FORMATS[selected.brief.format]}` : "Choose a direction from Concepts."}</p></div>
+          {view === "concepts" && collections.length > 1 && <label className="field packaging-collection-picker">Saved brief<select className="input" value={collection?.key} onChange={e => { const group = collections.find(c => c.key === e.target.value); if (group) { setSelectedId(group.concepts[0].id); setFeedback(""); } }}>{collections.map((group, index) => <option value={group.key} key={group.key}>{group.brief.brandName} · {group.brief.productName} ({new Date(group.concepts[0].createdAt).toLocaleDateString()}) · {index + 1}</option>)}</select></label>}
+          {view === "refine" && ready && <button className="button button-secondary packaging-download" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download concept pack"}</button>}
+        </div>
+        {notice && <p className="notice packaging-notice">{notice}</p>}
+        {view !== "refine" && error && <p className="notice notice-error" role="alert">{error}</p>}
+        {!historyLoaded ? <div className="packaging-loading" aria-label="Loading saved workspace"><div /><p>Loading your workspace…</p></div> : view === "brief" ? <>
+          <div className="packaging-brief-layout">
+            <div className="packaging-brief-editor">
+              <details className="packaging-import" open={!brief.brandName}>
+                <summary>{brief.brandName ? "Import another source" : "Start with a website or client brief"}</summary>
+                <form onSubmit={event => { event.preventDefault(); void importWebsite(); }}>
+                  <label className="field" htmlFor="packaging-url">Brand website</label>
+                  <div className="packaging-import-form"><input id="packaging-url" className="input" value={url} onChange={e => setUrl(e.target.value)} placeholder="yourbrand.com" inputMode="url" maxLength={300} /><button className="button button-secondary" disabled={Boolean(busy) || !url.trim()}>{busy === "website" ? "Importing…" : "Import website"}</button></div>
+                </form>
+                <div className="packaging-markdown-import"><span className="hint">Have a client brief?</span><button id="upload-packaging-brief" className="button button-secondary" type="button" disabled={Boolean(busy)} onClick={() => fileInput.current?.click()}>Upload Markdown brief</button></div>
+                <input ref={fileInput} type="file" accept=".md,text/markdown,text/plain" className="visually-hidden" tabIndex={-1} onChange={importMarkdown} aria-label="Client brief Markdown file" />
+              </details>
+              <BriefEditor brief={brief} colors={colors} busy={Boolean(busy)} live={Boolean(live?.live)} onChange={update} onColors={value => { setColors(value); update("palette", value.split(/[,\s]+/).filter(Boolean)); }} onReference={uploadReference} />
+            </div>
+            <aside className="packaging-brief-guide" aria-label="What happens next"><h3>One brief, three perspectives.</h3><p>Review the essentials. Each direction explores the same product with a different design approach.</p><ol>{PACKAGING_DIRECTIONS.map(direction => <li key={direction.id}><strong>{direction.name}</strong><span>{direction.description}</span></li>)}</ol><p className="hint">Your draft is saved in this browser. Editing it creates inputs for a new set; saved concepts keep their original brief.</p>{concepts.length > 0 && <button className="button button-secondary" onClick={() => navigate("concepts")}>Back to saved concepts</button>}</aside>
+          </div>
+          <div className="packaging-brief-action"><div><p>{live?.live ? `${live.remaining?.scene ?? live.limits.scene} image runs available · This set uses 3` : live?.reason === "invite-required" ? "Enter your invite above to generate." : live?.message || "Checking generation access…"}</p>{!valid && <p className="hint">{validationMessage}</p>}</div><button id="generate-packaging" className="button" type="button" disabled={!valid || Boolean(busy) || !live?.live} onClick={() => void generate()}>{busy === "generate" ? "Saving concepts…" : "Generate three concepts"}</button></div>
+        </> : view === "concepts" ? collection ? <>
+          <div className="packaging-concepts-toolbar"><p>Choose a direction to inspect, refine and export.</p><button className="link-button" onClick={() => void refresh()}>Check status</button></div>
+          <div className="packaging-direction-grid">{collection.directions.map(conceptTile)}</div>
+          <div className="packaging-collection-footer"><details className="packaging-disclosure-group"><summary>Saved brief for these concepts</summary><p className="hint">This snapshot stays with the concepts. Draft changes apply only to a new set.</p><SavedBrief brief={collection.brief} /></details><button className="button button-secondary" onClick={copyToDraft}>Edit brief for a new set</button></div>
+          <details className="packaging-history"><summary>Version history <span>{collection.concepts.length} saved</span></summary><div className="packaging-history-groups">{PACKAGING_DIRECTIONS.map(direction => <section key={direction.id}><h3>{direction.name}</h3>{collection.concepts.filter(c => c.direction === direction.id).map(concept => <button className="packaging-history-row" key={concept.id} onClick={() => select(concept.id)}>{concept.job?.outputUrl && <img src={concept.job.outputUrl} alt="" loading="lazy" />}<span>{concept.revision ? `Revision ${concept.revision}` : "Original concept"}<small>{statusLabel(concept)} · {new Date(concept.createdAt).toLocaleString()}</small></span></button>)}</section>)}</div></details>
+        </> : <div className="packaging-empty"><h3>Your first directions start with a brief.</h3><p>Import a website or Markdown file, review the product details, then generate three concepts.</p><button className="button" onClick={() => navigate("brief")}>Go to brief</button></div> : selected ? <>
+          <div className="packaging-review-layout">
+            <div className="packaging-artwork">
+              <div className="packaging-artwork-toolbar"><span>{statusLabel(selected)}</span>{ready && <a className="link-button" href={selected.job!.outputUrl!} target="_blank" rel="noreferrer">Inspect full size</a>}</div>
+              {compare && parent?.job?.outputUrl && <p className="hint">Comparing with the previous version. Each image can be opened at full size.</p>}
+              <div className="packaging-artwork-images" data-compare={compare && Boolean(parent?.job?.outputUrl)}>
+                {compare && parent?.job?.outputUrl && <figure><img src={parent.job.outputUrl} alt={`${parent.brief.productName}, previous version`} /><figcaption>Previous version {parent.revision > 0 ? `· Revision ${parent.revision}` : "· Original"}<a className="link-button" href={parent.job.outputUrl} target="_blank" rel="noreferrer">Inspect previous</a></figcaption></figure>}
+                <figure>{selected.job?.outputUrl ? <img src={selected.job.outputUrl} alt={`${selected.brief.productName}, ${selected.direction}${selected.revision ? ` revision ${selected.revision}` : " original concept"}`} /> : <div className="packaging-artwork-pending"><div className="packaging-image-skeleton" aria-hidden="true" /><p>{statusLabel(selected)}</p><p className="hint">{pending(selected) ? "You can leave this page. Your saved request continues in the background." : "Review the message beside this concept to continue."}</p></div>}<figcaption>{selected.revision ? `Revision ${selected.revision}` : "Original concept"}{compare ? " · Selected version" : ""}</figcaption></figure>
+              </div>
+            </div>
+            <aside className="packaging-inspector" aria-label="Selected concept controls">
+              {error && <p className="notice notice-error" role="alert">{error}</p>}
+              {(selected.submissionError || selected.job?.errorMessage || selected.job?.processing?.message) && <p className="notice notice-error" role="alert">{selected.submissionError || selected.job?.errorMessage || selected.job?.processing?.message}</p>}
+              {ready ? <div className="packaging-refinement-form"><h3>Refine this concept</h3><p className="hint">Uses this image and its saved brief. Your current draft is separate.</p><label className="field" htmlFor="packaging-feedback">What would you change?<textarea id="packaging-feedback" className="input" value={feedback} onChange={e => setFeedback(e.target.value)} maxLength={2000} rows={4} placeholder="Keep the layout, use a deeper green, and make the product name larger." /></label><p className="hint">{live?.live ? `${live.remaining?.scene ?? live.limits.scene} image runs available · Uses 1 run` : live?.message || "Checking generation access…"}</p><button className="button" disabled={Boolean(busy) || !feedback.trim() || !live?.live} onClick={() => void refine()}>{busy === "refine" ? "Saving revision…" : "Generate refinement"}</button><p className="hint">The original concept is kept.</p></div> : <div><h3>{pending(selected) ? "Your concept is on its way" : "This concept needs attention"}</h3><p className="hint">{pending(selected) ? "Status updates automatically. Refinement and export unlock when the image is ready." : "A new attempt uses one image run. Saved attempts remain in history."}</p></div>}
+              {(!selected.job || !TERMINAL_STATUSES.includes(selected.job.status)) && <button className="button button-secondary" disabled={Boolean(busy) || !live?.live} onClick={() => void resume(selected.id)}>Resume this concept</button>}
+              {selected.job && ["failed", "expired", "canceled"].includes(selected.job.status) && <button className="button button-secondary" disabled={Boolean(busy) || !live?.live} onClick={() => void regenerate()}>Generate this direction again</button>}
+              {parent && <div className="packaging-parent-controls">{ready && parent.job?.outputUrl && <label className="packaging-compare-toggle"><input type="checkbox" checked={compare} onChange={e => setCompare(e.target.checked)} />Compare with previous version</label>}<button className="link-button" onClick={() => select(parent.id)}>View parent concept</button></div>}
+              {selected.feedback && <details className="packaging-disclosure-group"><summary>Requested changes</summary><p>{selected.feedback}</p></details>}
+              <details className="packaging-disclosure-group"><summary>Saved brief</summary><SavedBrief brief={selected.brief} /><button className="link-button" onClick={copyToDraft}>Edit brief for a new set</button></details>
+              <details className="packaging-disclosure-group"><summary>Versions of this direction <span>{collection?.concepts.filter(c => c.direction === selected.direction).length ?? 1}</span></summary><div className="packaging-version-list">{collection?.concepts.filter(c => c.direction === selected.direction).map(concept => <button className="packaging-history-row" aria-pressed={selected.id === concept.id} key={concept.id} onClick={() => select(concept.id)}>{concept.job?.outputUrl && <img src={concept.job.outputUrl} alt="" loading="lazy" />}<span>{concept.revision ? `Revision ${concept.revision}` : "Original concept"}<small>{selected.id === concept.id ? "Selected · " : ""}{statusLabel(concept)} · {new Date(concept.createdAt).toLocaleDateString()}</small></span></button>)}</div></details>
+              <p className="hint packaging-production-note">AI-generated visuals for concept review. Check text, structure and manufacturing requirements before production. The download includes the PNG, brief and generation details.</p>
+            </aside>
+          </div>
+          <div className="packaging-direction-strip" aria-label="Other directions in this brief">{collection?.directions.map(concept => <button key={concept.id} aria-pressed={concept.direction === selected.direction} onClick={() => select(concept.id)}>{concept.job?.outputUrl && <img src={concept.job.outputUrl} alt="" loading="lazy" />}<span>{PACKAGING_DIRECTIONS.find(d => d.id === concept.direction)?.name}<small>{concept.direction === selected.direction ? "Selected direction" : statusLabel(concept)}</small></span></button>)}</div>
+        </> : <div className="packaging-empty"><h3>Choose a concept to refine.</h3><button className="button" onClick={() => navigate("concepts")}>View concepts</button></div>}
       </section>
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {error && <p className="notice notice-error" role="alert">{error}</p>}
-      <section className="packaging-fields" aria-labelledby="review-brief-heading">
-        <h2 id="review-brief-heading" className="step-subtitle" ref={briefHeading} tabIndex={-1}>Review the brief</h2>
-        <label className="field"><span>Brand name <span aria-hidden="true">*</span></span><input className="input" required maxLength={100} value={brief.brandName} onChange={e=>update("brandName",e.target.value)} autoComplete="organization" /></label>
-        <label className="field"><span>Product name <span aria-hidden="true">*</span></span><input className="input" required maxLength={120} value={brief.productName} onChange={e=>update("productName",e.target.value)} /></label>
-        <label className="field"><span>Product description <span aria-hidden="true">*</span></span><textarea className="input" required rows={3} maxLength={3000} value={brief.description} onChange={e=>update("description",e.target.value)} placeholder="What is the product, and what should the packaging communicate?" /></label>
-        <label className="field">Packaging format<select className="input" value={brief.format} onChange={e=>update("format",e.target.value as PackagingBrief["format"])}>{Object.entries(PACKAGING_FORMATS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-        <label className="field">Audience<input className="input" maxLength={1500} value={brief.audience} onChange={e=>update("audience",e.target.value)} /></label>
-        <label className="field">Required packaging copy<textarea className="input" rows={3} maxLength={1800} value={brief.requiredCopy} onChange={e=>update("requiredCopy",e.target.value)} placeholder="Brand, product name, size, and other text to include" /></label>
-        <label className="field">Brand colors<span className="hint">Up to six hex colors, separated by commas.</span><input className="input" value={colors} onChange={e=>{setColors(e.target.value);update("palette",e.target.value.split(/[,\s]+/).filter(Boolean));}} placeholder="#193b31, #f0eadb" aria-invalid={brief.palette.some(c=>!/^#[0-9a-f]{6}$/i.test(c))} /></label>
-        <label className="field">Typography<input className="input" maxLength={500} value={brief.typography} onChange={e=>update("typography",e.target.value)} placeholder="Typefaces or lettering direction" /></label>
-        <label className="field">Visual direction<textarea className="input" rows={3} maxLength={2000} value={brief.visualDirection} onChange={e=>update("visualDirection",e.target.value)} /></label>
-        <label className="field">Constraints<textarea className="input" rows={2} maxLength={2000} value={brief.constraints} onChange={e=>update("constraints",e.target.value)} placeholder="Materials, dimensions, required elements, or things to avoid" /></label>
-        <details className="packaging-source"><summary>Imported source text</summary><textarea className="input" rows={6} maxLength={24000} value={brief.sourceText} onChange={e=>update("sourceText",e.target.value)} aria-label="Imported source text" /></details>
-        <div className="packaging-reference"><label className="field">Reference image <span className="hint">Optional. PNG, JPEG or WebP, up to 4 MB.</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadReference} disabled={Boolean(busy)||!live?.live} /></label>{brief.referenceId && <div className="packaging-reference-preview"><img src={`/api/packaging/reference/${brief.referenceId}`} alt="Your packaging reference" /><button className="link-button" onClick={()=>update("referenceId",null)}>Remove reference</button></div>}</div>
-      </section>
-      <div className="packaging-generate">
-        {live?.reason==="invite-required" ? <p className="hint">Unlock generation with the invite code above.</p> : <p className="hint">{live ? live.live ? `${live.remaining?.scene ?? live.limits.scene} image runs available today. Three directions use three runs; a refinement uses one.` : live.message : "Checking generation access…"}</p>}
-        {!valid && <p className="hint">Add a brand, product name, and description. Check that colors are six-digit hex values.</p>}
-        <button id="generate-packaging" className="button" type="button" disabled={!valid||Boolean(busy)||!live?.live} onClick={()=>void generate()}>{busy==="generate"?"Saving concepts…":"Generate three concepts"}</button>
-      </div>
     </main>
-    <aside className="packaging-workspace" aria-label="Packaging concepts and revisions">
-      <div className="packaging-results-heading"><h2>Your concepts</h2><button className="link-button" onClick={()=>void refresh()}>Check status</button></div>
-      {connectionError && <p className="notice notice-error" role="alert">{connectionError}</p>}
-      {!concepts.length ? <div className="packaging-empty"><h3>One brief. Three distinct directions.</h3><p>Each direction explores a different layout, color treatment, and finish using your reviewed brief.</p><ol>{PACKAGING_DIRECTIONS.map(d=><li key={d.id}><strong>{d.name}</strong><span>{d.description}</span></li>)}</ol><p className="hint">Generated concepts will appear here. Your brief stays saved in this browser.</p></div> : <>
-        <div className="packaging-grid">{concepts.map(concept=><article className="packaging-card" data-selected={selected?.id===concept.id} key={concept.id}>
-          <button className="packaging-card-select" aria-pressed={selected?.id===concept.id} onClick={()=>select(concept.id)} aria-label={`Select ${concept.brief.productName}, ${concept.direction}, revision ${concept.revision}`}>
-            {concept.job?.outputUrl ? <img src={concept.job.outputUrl} alt={`${concept.brief.productName}: ${concept.direction} packaging concept`} loading="lazy" /> : <span className="packaging-pending"><span>{statusLabel(concept)}</span><span className="hint">{concept.submissionError || concept.job?.errorMessage || "Your request is saved."}</span></span>}
-            <span className="packaging-card-caption"><strong>{PACKAGING_DIRECTIONS.find(d=>d.id===concept.direction)?.name}{concept.revision>0?` · Revision ${concept.revision}`:""}</strong><span>{concept.brief.productName}</span><span className="hint">{selected?.id===concept.id?"Selected · ":""}{statusLabel(concept)}</span></span>
-          </button>
-        </article>)}</div>
-        {selected && <section className="packaging-selection" aria-labelledby="selected-concept-heading">
-          <div className="packaging-selection-head"><div><h2 id="selected-concept-heading">{PACKAGING_DIRECTIONS.find(d=>d.id===selected.direction)?.name}{selected.revision?` / Revision ${selected.revision}`:""}</h2><p>{selected.brief.brandName} · {selected.brief.productName} · {PACKAGING_FORMATS[selected.brief.format]}</p></div>{ready && <button className="button button-secondary" disabled={Boolean(busy)} onClick={()=>void download()}>{busy==="export"?"Preparing…":"Download concept pack"}</button>}</div>
-          {(selected.submissionError || selected.job?.errorMessage || selected.job?.processing?.message) && <p className="notice notice-error" role="alert">{selected.submissionError || selected.job?.errorMessage || selected.job?.processing?.message}</p>}
-          {(!selected.job || !TERMINAL_STATUSES.includes(selected.job.status)) && <button className="button button-secondary" disabled={Boolean(busy)||!live?.live} onClick={()=>void resume(selected.id)}>Resume this concept</button>}
-          {ready && <><label className="field" htmlFor="packaging-feedback">Refine this concept<textarea id="packaging-feedback" className="input" value={feedback} onChange={e=>setFeedback(e.target.value)} maxLength={2000} rows={3} placeholder="For example: keep the layout, use a deeper green, and make the product name larger." /></label><button className="button" disabled={Boolean(busy)||!feedback.trim()||!live?.live} onClick={()=>void refine()}>{busy==="refine"?"Saving revision…":"Generate refinement"}</button><p className="hint">Uses one image run. The original concept is kept.</p></>}
-          {selected.job && ["failed","expired","canceled"].includes(selected.job.status) && <><button className="button button-secondary" disabled={Boolean(busy)||!live?.live} onClick={()=>void regenerate()}>Generate this direction again</button><p className="hint">Starts a new concept and uses one image run.</p></>}
-          {selected.parentId && <button className="link-button" onClick={()=>select(selected.parentId!)}>View parent concept</button>}
-          {selected.feedback && <p className="packaging-revision-note">Requested changes: {selected.feedback}</p>}
-          <details><summary>Brief used for this concept</summary><p>{selected.brief.description}</p><p>Required copy: {selected.brief.requiredCopy || "Brand and product name"}</p><p>Visual direction: {selected.brief.visualDirection || "As described by the selected direction"}</p></details>
-          <p className="hint packaging-disclosure">AI-generated concept visuals for review. The pack includes the PNG, brief, direction, and generation details. Review text and manufacturing requirements before production.</p>
-        </section>}
-      </>}
-    </aside>
   </div>;
 }
