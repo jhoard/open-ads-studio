@@ -77,7 +77,7 @@ export async function allowances(visitor: Visitor): Promise<Allowances | null> {
   };
 }
 
-/** Check every cap first, then spend one run from each; a refusal names the cap that stopped it. */
+/** Spend atomically from each cap. A refusal or Redis timeout cannot admit generation. */
 export async function consumeRun(kind: RunKind, visitor: Visitor): Promise<{ ok: true } | { ok: false; reason: CapReason }> {
   const l = getLimiters();
   if (!l) return { ok: true };

@@ -156,6 +156,8 @@ export function PackagingStudio() {
     <main className="controls packaging-controls" id="packaging-brief">
       <h1 className="step-title">Packaging concepts</h1>
       <p className="step-lede">Turn a client brief into three packaging directions. Choose one, refine it, and export the concept.</p>
+      {live?.reason === "invite-required" && <div className="packaging-access"><p className="notice">Enter your invite code to generate. You can review your brief first.</p><InviteForm onUnlocked={()=>void refresh()} /></div>}
+      {live && !live.live && live.reason !== "invite-required" && <p className="notice">{live.message}</p>}
       <section className="packaging-import" aria-labelledby="packaging-import-heading">
         <h2 className="step-subtitle" id="packaging-import-heading">Start with your brief</h2>
         <form onSubmit={event=>{event.preventDefault();void importWebsite();}}>
@@ -184,7 +186,7 @@ export function PackagingStudio() {
         <div className="packaging-reference"><label className="field">Reference image <span className="hint">Optional. PNG, JPEG or WebP, up to 4 MB.</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadReference} disabled={Boolean(busy)||!live?.live} /></label>{brief.referenceId && <div className="packaging-reference-preview"><img src={`/api/packaging/reference/${brief.referenceId}`} alt="Your packaging reference" /><button className="link-button" onClick={()=>update("referenceId",null)}>Remove reference</button></div>}</div>
       </section>
       <div className="packaging-generate">
-        {live?.reason==="invite-required" ? <InviteForm onUnlocked={()=>void refresh()} /> : <p className="hint">{live ? live.live ? `${live.remaining?.scene ?? live.limits.scene} image runs available today. Three directions use three runs; a refinement uses one.` : live.message : "Checking generation access…"}</p>}
+        {live?.reason==="invite-required" ? <p className="hint">Unlock generation with the invite code above.</p> : <p className="hint">{live ? live.live ? `${live.remaining?.scene ?? live.limits.scene} image runs available today. Three directions use three runs; a refinement uses one.` : live.message : "Checking generation access…"}</p>}
         {!valid && <p className="hint">Add a brand, product name, and description. Check that colors are six-digit hex values.</p>}
         <button id="generate-packaging" className="button" type="button" disabled={!valid||Boolean(busy)||!live?.live} onClick={()=>void generate()}>{busy==="generate"?"Saving concepts…":"Generate three concepts"}</button>
       </div>
