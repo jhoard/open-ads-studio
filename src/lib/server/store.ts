@@ -1,6 +1,6 @@
-import { BlobNotFoundError, BlobPreconditionFailedError, get, put, type GetBlobResult } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, get, put, list, type GetBlobResult } from "@vercel/blob";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DATA_ROOT } from "./config";
@@ -17,6 +17,8 @@ export interface Stored<T> {
 
 export interface Store {
   readonly kind: "fs" | "blob";
+  createJson(key: string, value: unknown): Promise<boolean>;
+  listNames(prefix: string): Promise<string[]>;
   readJson<T>(key: string): Promise<Stored<T> | null>;
   /** Write JSON. With ifMatch, only if the stored version is still that one; returns false on conflict. */
   writeJson(key: string, value: unknown, options?: { ifMatch?: string }): Promise<boolean>;
@@ -38,6 +40,18 @@ class FsStore implements Store {
 
   private file(key: string): string {
     return path.join(/*turbopackIgnore: true*/ DATA_ROOT, checkKey(key));
+  }
+
+  async createJson(key: string, value: unknown): Promise<boolean> {
+    const file = this.file(key);
+    await mkdir(path.dirname(file), { recursive: true });
+    try { await writeFile(file, JSON.stringify(value), { flag: "wx" }); return true; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "EEXIST") return false; throw error; }
+  }
+
+  async listNames(prefix: string): Promise<string[]> {
+    try { return (await readdir(this.file(prefix))).filter(name => name.endsWith(".json")).map(name => `${prefix}${name}`); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
   }
 
   async readJson<T>(key: string): Promise<Stored<T> | null> {
@@ -86,6 +100,28 @@ async function getFresh(key: string): Promise<Extract<GetBlobResult, { statusCod
 
 class BlobStore implements Store {
   readonly kind = "blob" as const;
+
+  async createJson(key: string, value: unknown): Promise<boolean> {
+    try {
+      await put(checkKey(key), JSON.stringify(value), { access: "private", contentType: "application/json", addRandomSuffix: false, allowOverwrite: false, cacheControlMaxAge: 60 });
+      return true;
+    } catch (error) {
+      if (await this.readJson(key)) return false;
+      throw error;
+    }
+  }
+
+  async listNames(prefix: string): Promise<string[]> {
+    checkKey(prefix);
+    const names: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await list({ prefix, cursor, limit: 1000 });
+      names.push(...page.blobs.filter(blob => blob.pathname.endsWith(".json")).map(blob => blob.pathname));
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    return names;
+  }
 
   async readJson<T>(key: string): Promise<Stored<T> | null> {
     const result = await getFresh(key);

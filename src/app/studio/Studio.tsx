@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { emptyKit, neutralDirections, readBrand, restoreKit, type BrandKit } from "@/lib/brand-kit";
+import { WorkspaceNav } from "./WorkspaceNav";
 import { useCreatives, type CreateRequest } from "@/lib/client/useCreatives";
 import { useUploadedProduct } from "@/lib/client/useUploadedProduct";
 import { MASK_THRESHOLD, type MaskBox } from "@/lib/glyph-mask";
@@ -263,6 +264,7 @@ export function Studio() {
           <span>Open Ads<span className="wordmark-dot" aria-hidden="true">.</span></span>
           <span className="rail-subtitle">Studio</span>
         </p>
+        <WorkspaceNav current="ads" />
         <span className="rail-section-label">Workspace</span>
         <ol>
           {STEPS.map((entry, index) => (

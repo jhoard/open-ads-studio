@@ -206,6 +206,8 @@ const STAGES: Record<StageName, StageSpec> = {
   "vfx-ltx": { file: "vfx-ltx.json", bind: bindVfxSingle, outputNode: "75" },
   "vfx-reveal": { file: "vfx-ltx-reveal.json", bind: bindVfxReveal, outputNode: "75" },
   "hero-h3": { file: "hero-h3.json", bind: bindHero, outputNode: "92" },
+  "packaging-concept": { file: "packaging-concept.json", bind: async (workflow, _client, params) => { bindQwen(workflow, params); }, outputNode: "469" },
+  "packaging-edit": { file: "packaging-edit.json", bind: bindSceneEdit, outputNode: "469" },
   cutout: { file: "cutout.json", bind: bindCutout, outputNode: "3" },
 };
 

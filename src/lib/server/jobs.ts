@@ -49,6 +49,8 @@ export async function findJobByKey(key: string): Promise<StageJob | null> {
 }
 
 const OUTPUT_KIND: Record<StageName, OutputKind> = {
+  "packaging-concept": "image",
+  "packaging-edit": "image",
   scene: "image",
   "scene-set": "image",
   "scene-edit": "image",

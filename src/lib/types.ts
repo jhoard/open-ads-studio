@@ -6,7 +6,7 @@
  * scene-relight: the Scene recipe. Qwen relights the packshot in place, then the box is detected and
  * only the protected glyphs are pasted back (tone-matched, plus their reflection).
  */
-export type StageName = "scene" | "scene-set" | "scene-edit" | "scene-composite" | "scene-relight" | "vfx-ltx" | "vfx-reveal" | "hero-h3" | "cutout";
+export type StageName = "scene" | "scene-set" | "scene-edit" | "scene-composite" | "scene-relight" | "vfx-ltx" | "vfx-reveal" | "hero-h3" | "cutout" | "packaging-concept" | "packaging-edit";
 
 export const ASPECT_RATIOS = ["9:16", "1:1", "16:9", "3:4"] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];

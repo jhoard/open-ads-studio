@@ -82,10 +82,12 @@ export async function consumeRun(kind: RunKind, visitor: Visitor): Promise<{ ok:
   const l = getLimiters();
   if (!l) return { ok: true };
   const limiter = l[kind];
-  const [own, global] = await Promise.all([remainingFor(limiter, ids(visitor)), remainingFor(l.global, ["all"])]);
-  if (own <= 0) return { ok: false, reason: kind === "scene" ? "visitor-scene" : "visitor-video" };
-  if (global <= 0) return { ok: false, reason: "global" };
-  await Promise.all([...ids(visitor).map((id) => limiter.limit(id)), l.global.limit("all")]);
+  const [own, shared] = await Promise.all([
+    Promise.all(ids(visitor).map(id => limiter.limit(id))),
+    l.global.limit("all"),
+  ]);
+  if (!own.every(result => result.success && result.reason !== "timeout")) return { ok: false, reason: kind === "scene" ? "visitor-scene" : "visitor-video" };
+  if (!shared.success || shared.reason === "timeout") return { ok: false, reason: "global" };
   return { ok: true };
 }
 
