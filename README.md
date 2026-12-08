@@ -4,7 +4,7 @@ An open-weights rebuild of Higgsfield Ads Studio, built for Comfy's "Open Source
 
 Product photo + brand kit in. Label-exact ad stills and short video with audio out. Every generation step is an open-weight model running as a ComfyUI workflow; the JSON for each one is in [`/workflows`](workflows).
 
-**What makes it different:** AI ad tools garble packaging. Open Ads Studio never lets a model repaint the label. The model relights the real packshot in place, then its gold glyphs, a protected region, are found and pasted back tone-matched to the scene, and motion is keyframed from first and last frames.
+**What makes it different:** In the product-ad workflow, the model relights the real packshot in place, then its gold glyphs, a protected region, are found and pasted back tone-matched to the scene, and motion is keyframed from first and last frames. The separate packaging workspace creates new concept designs from a brief; those images need designer review for copy and geometry.
 
 **Live:** https://open-ads-studio.vercel.app (demo mode: example renders, auto-deployed from `main`).
 
@@ -90,6 +90,16 @@ Vercel deployments must enable access to System Environment Variables so Workflo
 
 For hosted live mode, configure `GENERATION_MODE=live`, `COMFY_API_KEY`, `VISITOR_SALT`, `BLOB_READ_WRITE_TOKEN`, and `KV_REST_API_URL` / `KV_REST_API_TOKEN`. Blob stores uploads, outputs and job records; Upstash enforces 10 Scene runs and 3 video runs per visitor per UTC day, plus a shared 150-run daily cap. BiRefNet uploads have a separate cap of five per visitor per day. Defaults live in `src/lib/server/limits.ts`. Hosted live generation stays off if the required guards are missing. Local files remain supported for local runs.
 
+### Packaging concepts
+
+Open **Packaging concepts** in the workspace navigation, or visit `/packaging` in a deployment containing this feature. Start with a public website URL, upload a client `.md` brief, or enter the brief directly. Website import supplies brand details; review them and add the product description before generating. No product photo is required. An optional reference image can guide the result.
+
+Choose folding carton, stand-up pouch or bottle, then review the required copy, palette, typography and constraints. **Generate three concepts** creates Essential, Expressive and Material directions using Qwen-Image-Edit 2509. The set uses three image runs from the same allowance as Scenes. Select a successful concept, describe a change, and generate a refinement for one image run. Its original image and brief remain in history.
+
+Jobs finish in the background. Return to the same deployment in the same browser to recover your history. **Check status** and **Resume request** recover existing work; generating another direction or refinement spends a new run. Keep the same browser data to retain access to private concepts and references.
+
+**Download concept pack** exports the selected PNG, Markdown/JSON brief, direction, prompt, revision lineage and disclosure/provenance in a ZIP. These are visual concepts for review, not print-ready artwork, dielines or guaranteed exact typography. Live mode, invite access where configured, and the existing spend guards are required. Demo mode does not substitute example packaging results. See [the workflow and verification notes](docs/PACKAGING-WORKFLOW.md).
+
 Run recipes from the command line:
 
 ```bash
@@ -160,6 +170,8 @@ API-format files in `/workflows` are what the app submits. The four the recipes 
 |---|---|---|
 | `workflows/cutout.json` | BiRefNet background removal | [`ui/cutout.json`](workflows/ui/cutout.json), [screenshot](docs/img/workflow-cutout.png) |
 | `workflows/scene-edit.json` | Scene: Qwen-Image-Edit 2509 relights the packshot in place on an art-directed set (glyph paste follows in app code) | [`ui/scene-edit.json`](workflows/ui/scene-edit.json), [screenshot](docs/img/workflow-scene-edit.png) |
+| `workflows/packaging-concept.json` | Qwen-Image-Edit 2509 generates a packaging direction from a brief on a blank canvas | |
+| `workflows/packaging-edit.json` | Qwen-Image-Edit 2509 generates a direction with a reference image, or refines a selected concept | |
 | `workflows/vfx-ltx-reveal.json` | Reveal (Draft): LTX-2 first and last keyframe video with the protected paste on every frame | [`ui/vfx-ltx-reveal.json`](workflows/ui/vfx-ltx-reveal.json), [screenshot](docs/img/workflow-vfx-ltx-reveal.png) |
 | `workflows/hero-h3.json` | Reveal (Final) and Cinemagraph: MiniMax H3 first and last keyframe video with native audio | [`ui/hero-h3.json`](workflows/ui/hero-h3.json), [screenshot](docs/img/workflow-hero-h3.png) |
 | `workflows/scene-set.json` | Qwen-Image-Edit 2509 renders an art-directed set with no product in it (earlier recipe) | |

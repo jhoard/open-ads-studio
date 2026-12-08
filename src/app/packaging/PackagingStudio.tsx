@@ -198,7 +198,7 @@ export function PackagingStudio() {
         <div className="packaging-grid">{concepts.map(concept=><article className="packaging-card" data-selected={selected?.id===concept.id} key={concept.id}>
           <button className="packaging-card-select" aria-pressed={selected?.id===concept.id} onClick={()=>select(concept.id)} aria-label={`Select ${concept.brief.productName}, ${concept.direction}, revision ${concept.revision}`}>
             {concept.job?.outputUrl ? <img src={concept.job.outputUrl} alt={`${concept.brief.productName}: ${concept.direction} packaging concept`} loading="lazy" /> : <span className="packaging-pending"><span>{statusLabel(concept)}</span><span className="hint">{concept.submissionError || concept.job?.errorMessage || "Your request is saved."}</span></span>}
-            <span className="packaging-card-caption"><strong>{PACKAGING_DIRECTIONS.find(d=>d.id===concept.direction)?.name}{concept.revision>0?` · Revision ${concept.revision}`:""}</strong><span>{concept.brief.productName}</span><span className="hint">{statusLabel(concept)}</span></span>
+            <span className="packaging-card-caption"><strong>{PACKAGING_DIRECTIONS.find(d=>d.id===concept.direction)?.name}{concept.revision>0?` · Revision ${concept.revision}`:""}</strong><span>{concept.brief.productName}</span><span className="hint">{selected?.id===concept.id?"Selected · ":""}{statusLabel(concept)}</span></span>
           </button>
         </article>)}</div>
         {selected && <section className="packaging-selection" aria-labelledby="selected-concept-heading">
