@@ -1,4 +1,5 @@
 import path from "node:path";
+import { currentVisitor } from "@/lib/server/visitor";
 import { findJob, readOutput } from "@/lib/server/jobs";
 
 export const runtime = "nodejs";
@@ -11,6 +12,7 @@ const CONTENT_TYPES: Record<string, string> = { ".mp4": "video/mp4", ".png": "im
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await params;
   const record = UUID_PATTERN.test(id) ? await findJob(id) : null;
+  if (record?.visitor && record.visitor !== (await currentVisitor()).id) return new Response("Not found", { status: 404 });
   // ?file=raw is the model's output before the glyph paste; ?file=glyphs is the placed glyph mask.
   const extra = new URL(request.url).searchParams.get("file");
   const name = extra === "raw" || extra === "glyphs" ? record?.extraFiles?.[extra] : record?.outputFile;

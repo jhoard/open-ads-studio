@@ -6,7 +6,7 @@ import { queueJob } from "./processing";
 import { store, localFile } from "./store";
 import type { Visitor } from "./visitor";
 
-export interface StoredPackagingConcept extends PackagingConcept { visitor: Visitor; charged: boolean; workerRunId?: string }
+export interface StoredPackagingConcept extends PackagingConcept { visitor: Visitor; charged: boolean; workerRunId?: string; lastAttemptAt?: string }
 const prefix = (visitor: string) => `packaging-concepts/${visitor}/`;
 const key = (visitor: string, id: string) => `${prefix(visitor)}${id}.json`;
 export const referenceKey = (visitor: string, id: string) => `packaging-references/${visitor}/${id}.png`;
@@ -29,7 +29,8 @@ export async function updatePackaging(visitor: string, id: string, update: Parti
 }
 export async function toPackagingView(concept: StoredPackagingConcept): Promise<PackagingConceptView> {
   const job = await findJob(concept.id);
-  return { id: concept.id, brief: concept.brief, direction: concept.direction, parentId: concept.parentId, feedback: concept.feedback, revision: concept.revision, createdAt: concept.createdAt, submissionError: concept.submissionError, job: job ? toView(job) : null };
+  const overdue = !job && Date.now() - Date.parse(concept.lastAttemptAt ?? concept.createdAt) > 5 * 60 * 1000;
+  return { id: concept.id, brief: concept.brief, direction: concept.direction, parentId: concept.parentId, feedback: concept.feedback, revision: concept.revision, createdAt: concept.createdAt, submissionError: concept.submissionError || (overdue ? "Submission has not been confirmed. Resume this concept to check the same request." : null), job: job ? toView(job) : null };
 }
 export async function listPackaging(visitor: string): Promise<PackagingConceptView[]> {
   const records = await Promise.all((await store().listNames(prefix(visitor))).map(name => store().readJson<StoredPackagingConcept>(name)));

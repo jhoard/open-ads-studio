@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_PACKAGING_BRIEF, PACKAGING_DIRECTIONS, packagingBriefFromMarkdown, packagingBriefMarkdown, packagingPrompt, readPackagingBrief } from "./packaging";
+import { EMPTY_PACKAGING_BRIEF, PACKAGING_DIRECTIONS, packagingBriefFromMarkdown, packagingBriefMarkdown, packagingPrompt, readPackagingBrief, restorePackagingDraft } from "./packaging";
 
 const markdown = `# Fieldwork packaging brief
 Brand: Fieldwork
@@ -48,4 +48,11 @@ test("a refinement explicitly edits the selected image and includes revision ins
   assert.ok(prompt.startsWith('Refine the supplied packaging concept.'));
   assert.ok(prompt.includes('Keep the hierarchy; deepen the green.'));
   assert.ok(packagingBriefMarkdown(packagingBriefFromMarkdown(markdown)).includes('## Required copy'));
+});
+
+test("unfinished and malformed browser drafts restore safely without discarding valid work", () => {
+  assert.deepEqual(restorePackagingDraft(null),EMPTY_PACKAGING_BRIEF);
+  const draft=restorePackagingDraft({brandName:"Fieldwork",palette:"wrong type",format:"toString",referenceId:"../file"});
+  assert.equal(draft.brandName,"Fieldwork");assert.deepEqual(draft.palette,[]);assert.equal(draft.format,"carton");assert.equal(draft.referenceId,null);
+  assert.equal(restorePackagingDraft({...draft,description:""}).description,"");
 });

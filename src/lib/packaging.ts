@@ -38,6 +38,20 @@ export interface PackagingConceptView extends PackagingConcept { job: JobView | 
 export const EMPTY_PACKAGING_BRIEF: PackagingBrief = { brandName: "", productName: "", description: "", audience: "", format: "carton", requiredCopy: "", palette: [], typography: "", visualDirection: "", constraints: "", website: "", sourceText: "", referenceId: null };
 export const isPackagingId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
+/** Restore an unfinished draft without trusting browser storage to have the current shape. */
+export function restorePackagingDraft(value: unknown): PackagingBrief {
+  const draft = { ...EMPTY_PACKAGING_BRIEF, palette: [] as string[] };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return draft;
+  const v = value as Record<string, unknown>;
+  for (const key of Object.keys(draft) as (keyof PackagingBrief)[]) {
+    if (typeof draft[key] === "string" && typeof v[key] === "string") Object.assign(draft, { [key]: (v[key] as string).slice(0,24000) });
+  }
+  draft.format = typeof v.format === "string" && Object.hasOwn(PACKAGING_FORMATS,v.format) ? v.format as PackagingFormat : "carton";
+  draft.palette = Array.isArray(v.palette) ? v.palette.filter((c): c is string => typeof c === "string").slice(0,6).map(c=>c.slice(0,20)) : [];
+  draft.referenceId = isPackagingId(v.referenceId) ? v.referenceId : null;
+  return draft;
+}
+
 export function readPackagingBrief(value: unknown): PackagingBrief {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Review your packaging brief first.");
   const v = value as Record<string, unknown>;

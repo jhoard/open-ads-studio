@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { EMPTY_PACKAGING_BRIEF, PACKAGING_DIRECTIONS, PACKAGING_FORMATS, packagingBriefFromKit, packagingBriefFromMarkdown, readPackagingBrief, type PackagingBrief, type PackagingConceptView } from "@/lib/packaging";
+import { EMPTY_PACKAGING_BRIEF, PACKAGING_DIRECTIONS, PACKAGING_FORMATS, packagingBriefFromKit, packagingBriefFromMarkdown, readPackagingBrief, restorePackagingDraft, type PackagingBrief, type PackagingConceptView } from "@/lib/packaging";
 import type { BrandKit } from "@/lib/brand-kit";
 import type { LiveStatus } from "@/lib/studio";
 import { TERMINAL_STATUSES } from "@/lib/types";
@@ -46,7 +46,7 @@ export function PackagingStudio() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(DRAFT_KEY);
-      if (saved) { const draft = { ...EMPTY_PACKAGING_BRIEF, ...JSON.parse(saved) }; setBrief(draft); setColors(draft.palette.join(", ")); }
+      if (saved) { const draft = restorePackagingDraft(JSON.parse(saved)); setBrief(draft); setColors(draft.palette.join(", ")); }
       setSelectedId(localStorage.getItem(SELECTED_KEY));
     } catch { /* Start with a blank brief if browser storage is unavailable. */ }
     setLoaded(true); void refresh();
@@ -124,6 +124,15 @@ export function PackagingStudio() {
     catch (error) { setError(error instanceof Error ? error.message : "Could not resume this concept."); }
     finally { setBusy(null); }
   };
+  const regenerate = async () => {
+    if (!selected) return;
+    setBusy("regenerate"); setError(null);
+    try {
+      const concept = await jsonRequest<PackagingConceptView>("/api/packaging",post({requestKey:crypto.randomUUID(),brief:selected.brief,direction:selected.direction}));
+      setConcepts(current=>[concept,...current]); setSelectedId(concept.id); setNotice("A new concept is generating. The failed attempt remains in your history.");
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not submit this direction."); }
+    finally { setBusy(null); }
+  };
   const download = async () => {
     if (!selected) return;
     setBusy("export"); setError(null);
@@ -195,6 +204,7 @@ export function PackagingStudio() {
           {(selected.submissionError || selected.job?.errorMessage || selected.job?.processing?.message) && <p className="notice notice-error" role="alert">{selected.submissionError || selected.job?.errorMessage || selected.job?.processing?.message}</p>}
           {(!selected.job || !TERMINAL_STATUSES.includes(selected.job.status)) && <button className="button button-secondary" disabled={Boolean(busy)||!live?.live} onClick={()=>void resume(selected.id)}>Resume this concept</button>}
           {ready && <><label className="field" htmlFor="packaging-feedback">Refine this concept<textarea id="packaging-feedback" className="input" value={feedback} onChange={e=>setFeedback(e.target.value)} maxLength={2000} rows={3} placeholder="For example: keep the layout, use a deeper green, and make the product name larger." /></label><button className="button" disabled={Boolean(busy)||!feedback.trim()||!live?.live} onClick={()=>void refine()}>{busy==="refine"?"Saving revision…":"Generate refinement"}</button><p className="hint">Uses one image run. The original concept is kept.</p></>}
+          {selected.job && ["failed","expired","canceled"].includes(selected.job.status) && <><button className="button button-secondary" disabled={Boolean(busy)||!live?.live} onClick={()=>void regenerate()}>Generate this direction again</button><p className="hint">Starts a new concept and uses one image run.</p></>}
           {selected.parentId && <button className="link-button" onClick={()=>select(selected.parentId!)}>View parent concept</button>}
           {selected.feedback && <p className="packaging-revision-note">Requested changes: {selected.feedback}</p>}
           <details><summary>Brief used for this concept</summary><p>{selected.brief.description}</p><p>Required copy: {selected.brief.requiredCopy || "Brand and product name"}</p><p>Visual direction: {selected.brief.visualDirection || "As described by the selected direction"}</p></details>
