@@ -94,7 +94,9 @@ For hosted live mode, configure `GENERATION_MODE=live`, `COMFY_API_KEY`, `VISITO
 
 Open **Packaging concepts** in the workspace navigation, or visit `/packaging` in a deployment containing this feature. Start with a public website URL, upload a client `.md` brief, or enter the brief directly. Website import supplies brand details; review them and add the product description before generating. No product photo is required. An optional reference image can guide the result.
 
-Choose folding carton, stand-up pouch or bottle, then review the required copy, palette, typography and constraints. **Generate three concepts** creates Essential, Expressive and Material directions using Qwen-Image-Edit 2509. The set uses three image runs from the same allowance as Scenes. Select a successful concept, describe a change, and generate a refinement for one image run. Its original image and brief remain in history.
+The workspace has three views: **Brief**, **Concepts** and **Refine**. In Brief, choose folding carton, stand-up pouch or bottle and review the grouped product, copy, brand and optional constraints. **Generate three concepts** creates Essential, Expressive and Material directions using Qwen-Image-Edit 2509. The set uses three image runs from the same allowance as Scenes.
+
+Concepts shows the latest version of each direction, with older versions kept in compact history. Selecting a direction opens Refine with its image beside the controls. Inspect it at full size, describe a change, and generate a refinement for one image run. A revision can be compared with its previous version. Refinement uses the selected concept's saved brief; editing the separate draft applies to a new set. **Edit brief for a new set** explicitly copies a saved brief into the draft. Returning visitors open Concepts first.
 
 Jobs finish in the background. Return to the same deployment in the same browser to recover your history. **Check status** and **Resume request** recover existing work; generating another direction or refinement spends a new run. Keep the same browser data to retain access to private concepts and references.
 

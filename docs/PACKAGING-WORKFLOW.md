@@ -14,7 +14,13 @@ Scope approved in chat: a website URL or Markdown brief produces three distinct 
 
 ## Surface contract
 
-Inherit the existing graphite canvas, Geist interface type, lime action color, bordered fields and left navigation. The first viewport identifies Packaging concepts, accepts URL/Markdown, and shows the reviewed brief and next action without a marketing hero. Editing stays in the left work area; generated images lead the right area. Three directions are named before spending credits. Selecting an image reveals revision and export controls. Empty, submitting, running, paused, failed, successful and historical states are explicit. Mobile stacks controls and results without horizontal scrolling. Reduced motion retains all state information.
+Inherit the graphite canvas, Geist interface type, muted lime action color and bordered native controls. Both studios share a compact top switcher. Packaging has Brief, Concepts and Refine views. Brief groups essential product details and discloses optional requirements, with generation available in a sticky action area. Concepts shows one latest version per direction, with saved briefs and compact version history beneath. Refine keeps a large selected image beside its controls, full-size inspection and parent comparison. Draft edits apply to a new set; selected concepts retain their immutable source brief. Mobile opens existing concepts directly and stacks selected artwork and controls without the draft above them. Empty, submitting, running, paused, failed, successful and historical states are explicit. Keyboard focus remains visible; completion is announced without moving focus. Reduced motion retains all state information.
+
+## UI revision, December 8, 2026
+
+The user approved all five independent critique findings across both studios and the Brief / Concepts / Refine structure. The revision adds a focused image review surface, compact history grouped by saved brief and direction, explicit draft-versus-snapshot semantics, mobile task views, visible keyboard focus, completion announcements and shared navigation. Product ads keeps its existing five-stage workflow, with a smaller mobile task strip and run allowances near generation.
+
+103 application tests and typecheck pass. Browser checks at 1440, 900 and 390 pixels covered view navigation, real saved images, parent comparison, draft preservation, Markdown import, focus and overflow. Intercepted requests verified that a refinement sends its parent ID without the edited draft, a new set submits three unique direction requests, and completion polling does not steal focus. Those submission checks used browser stubs and spent no image runs. Hosted verification uses the existing four real outputs and a fresh export; no new model generation is needed for the UI change.
 
 ## Verification, December 7, 2026
 

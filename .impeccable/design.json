@@ -1,0 +1,378 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T17:29:13.229969+00:00",
+  "title": "Design System: Open Ads Studio",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Muted Lime",
+        "tonalRamp": [
+          "oklch(0.150 0.0235 124.4)",
+          "oklch(0.265 0.0775 124.4)",
+          "oklch(0.380 0.1174 124.4)",
+          "oklch(0.495 0.1174 124.4)",
+          "oklch(0.610 0.1174 124.4)",
+          "oklch(0.725 0.1174 124.4)",
+          "oklch(0.840 0.0939 124.4)",
+          "oklch(0.950 0.0293 124.4)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Studio Canvas",
+        "tonalRamp": [
+          "oklch(0.150 0.0008 145.0)",
+          "oklch(0.265 0.0026 145.0)",
+          "oklch(0.380 0.0040 145.0)",
+          "oklch(0.495 0.0040 145.0)",
+          "oklch(0.610 0.0040 145.0)",
+          "oklch(0.725 0.0040 145.0)",
+          "oklch(0.840 0.0032 145.0)",
+          "oklch(0.950 0.0010 145.0)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Graphite Panel",
+        "tonalRamp": [
+          "oklch(0.150 0.0008 145.0)",
+          "oklch(0.265 0.0026 145.0)",
+          "oklch(0.380 0.0040 145.0)",
+          "oklch(0.495 0.0040 145.0)",
+          "oklch(0.610 0.0040 145.0)",
+          "oklch(0.725 0.0040 145.0)",
+          "oklch(0.840 0.0032 145.0)",
+          "oklch(0.950 0.0010 145.0)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised Graphite",
+        "tonalRamp": [
+          "oklch(0.150 0.0008 145.0)",
+          "oklch(0.265 0.0026 145.0)",
+          "oklch(0.380 0.0040 145.0)",
+          "oklch(0.495 0.0040 145.0)",
+          "oklch(0.610 0.0040 145.0)",
+          "oklch(0.725 0.0040 145.0)",
+          "oklch(0.840 0.0032 145.0)",
+          "oklch(0.950 0.0010 145.0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Off-white Ink",
+        "tonalRamp": [
+          "oklch(0.150 0.0010 145.0)",
+          "oklch(0.265 0.0033 145.0)",
+          "oklch(0.380 0.0050 145.0)",
+          "oklch(0.495 0.0050 145.0)",
+          "oklch(0.610 0.0050 145.0)",
+          "oklch(0.725 0.0050 145.0)",
+          "oklch(0.840 0.0040 145.0)",
+          "oklch(0.950 0.0013 145.0)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "tonalRamp": [
+          "oklch(0.150 0.0012 145.0)",
+          "oklch(0.265 0.0040 145.0)",
+          "oklch(0.380 0.0060 145.0)",
+          "oklch(0.495 0.0060 145.0)",
+          "oklch(0.610 0.0060 145.0)",
+          "oklch(0.725 0.0060 145.0)",
+          "oklch(0.840 0.0048 145.0)",
+          "oklch(0.950 0.0015 145.0)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Surface Line",
+        "tonalRamp": [
+          "oklch(0.150 0.0010 145.0)",
+          "oklch(0.265 0.0033 145.0)",
+          "oklch(0.380 0.0050 145.0)",
+          "oklch(0.495 0.0050 145.0)",
+          "oklch(0.610 0.0050 145.0)",
+          "oklch(0.725 0.0050 145.0)",
+          "oklch(0.840 0.0040 145.0)",
+          "oklch(0.950 0.0013 145.0)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Control Line",
+        "tonalRamp": [
+          "oklch(0.150 0.0012 145.0)",
+          "oklch(0.265 0.0040 145.0)",
+          "oklch(0.380 0.0060 145.0)",
+          "oklch(0.495 0.0060 145.0)",
+          "oklch(0.610 0.0060 145.0)",
+          "oklch(0.725 0.0060 145.0)",
+          "oklch(0.840 0.0048 145.0)",
+          "oklch(0.950 0.0015 145.0)"
+        ]
+      },
+      "ok": {
+        "role": "semantic",
+        "displayName": "Success",
+        "tonalRamp": [
+          "oklch(0.150 0.0154 151.5)",
+          "oklch(0.265 0.0509 151.5)",
+          "oklch(0.380 0.0771 151.5)",
+          "oklch(0.495 0.0771 151.5)",
+          "oklch(0.610 0.0771 151.5)",
+          "oklch(0.725 0.0771 151.5)",
+          "oklch(0.840 0.0617 151.5)",
+          "oklch(0.950 0.0193 151.5)"
+        ]
+      },
+      "warn": {
+        "role": "semantic",
+        "displayName": "Caution",
+        "tonalRamp": [
+          "oklch(0.150 0.0226 82.4)",
+          "oklch(0.265 0.0746 82.4)",
+          "oklch(0.380 0.1131 82.4)",
+          "oklch(0.495 0.1131 82.4)",
+          "oklch(0.610 0.1131 82.4)",
+          "oklch(0.725 0.1131 82.4)",
+          "oklch(0.840 0.0905 82.4)",
+          "oklch(0.950 0.0283 82.4)"
+        ]
+      },
+      "error": {
+        "role": "semantic",
+        "displayName": "Error",
+        "tonalRamp": [
+          "oklch(0.150 0.0241 27.8)",
+          "oklch(0.265 0.0795 27.8)",
+          "oklch(0.380 0.1204 27.8)",
+          "oklch(0.495 0.1204 27.8)",
+          "oklch(0.610 0.1204 27.8)",
+          "oklch(0.725 0.1204 27.8)",
+          "oklch(0.840 0.0964 27.8)",
+          "oklch(0.950 0.0301 27.8)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Packaging page headings; compact on mobile."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Working-view headings and guidance headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base inherited reading rhythm."
+      },
+      "supporting": {
+        "displayName": "Supporting",
+        "purpose": "Working descriptions, saved values and controls."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Compact metadata and saved-brief terms."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Shared primary and secondary actions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "selector-rest",
+        "value": "0 1px 0 color-mix(in srgb, var(--color-canvas) 60%, transparent)",
+        "purpose": "Existing Ads direction tiles and recipe cards."
+      },
+      {
+        "name": "selector-lift",
+        "value": "0 16px 32px -18px color-mix(in srgb, var(--color-canvas) 90%, transparent)",
+        "purpose": "Existing Ads recipe hover only."
+      },
+      {
+        "name": "selection-control",
+        "value": "0 1px 4px color-mix(in srgb, var(--color-canvas) 50%, transparent)",
+        "purpose": "Existing Ads recipe check only."
+      },
+      {
+        "name": "creative-stage",
+        "value": "0 40px 80px -40px color-mix(in srgb, var(--color-canvas) 100%, transparent)",
+        "purpose": "Existing Ads preview media only."
+      },
+      {
+        "name": "selected-ring",
+        "value": "0 0 0 var(--ring-offset) var(--color-panel), 0 0 0 calc(var(--ring-offset) + var(--ring-width)) var(--color-accent)",
+        "purpose": "Existing Ads selector ring; not an ambient shadow."
+      },
+      {
+        "name": "hover-ring",
+        "value": "0 0 0 var(--ring-offset) var(--color-panel), 0 0 0 calc(var(--ring-offset) + var(--border-width)) var(--color-line-strong)",
+        "purpose": "Existing Ads selector hover ring."
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Existing action filter and selector state transitions; disabled under reduced motion."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "Existing action and selector state easing."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "workspace-intermediate",
+        "value": "1100px"
+      },
+      {
+        "name": "ads-stack",
+        "value": "800px"
+      },
+      {
+        "name": "packaging-stack",
+        "value": "767px"
+      },
+      {
+        "name": "compact-wordmark",
+        "value": "460px"
+      },
+      {
+        "name": "narrow-controls",
+        "value": "380px"
+      },
+      {
+        "name": "narrow-header",
+        "value": "350px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Shared generation action.",
+      "html": "<button class=\"ds-button-primary\">Generate three concepts</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:12px 16px;font:500 13px/1.5 var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif);border-radius:6px;cursor:pointer;text-decoration:none;transition:filter var(--duration-fast,150ms) var(--ease-out,cubic-bezier(0.2,0.7,0.2,1));color:var(--color-canvas, oklch(0.145 0.004 145));background:var(--color-accent, #b9d780);border:1px solid var(--color-accent, #b9d780)}.ds-button-primary:hover:not(:disabled){filter:brightness(1.1)}.ds-button-primary:disabled{opacity:1;color:oklch(0.72 0.012 260);background:var(--color-raised, oklch(0.235 0.004 145));border-color:var(--color-line, oklch(0.32 0.005 145));cursor:not-allowed}.ds-button-primary:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Shared secondary action.",
+      "html": "<button class=\"ds-button-secondary\">Import website</button>",
+      "css": ".ds-button-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:12px 16px;font:500 13px/1.5 var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif);border-radius:6px;cursor:pointer;text-decoration:none;transition:filter var(--duration-fast,150ms) var(--ease-out,cubic-bezier(0.2,0.7,0.2,1));color:var(--color-ink, oklch(0.94 0.005 145));background:transparent;border:1px solid var(--color-line-strong, oklch(0.55 0.006 145))}.ds-button-secondary:hover:not(:disabled){filter:brightness(1.1)}.ds-button-secondary:disabled{opacity:1;color:oklch(0.72 0.012 260);background:var(--color-raised, oklch(0.235 0.004 145));border-color:var(--color-line, oklch(0.32 0.005 145));cursor:not-allowed}.ds-button-secondary:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-button-secondary{transition:none}}"
+    },
+    {
+      "name": "Brief text field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A native labeled field from the Packaging brief.",
+      "html": "<label class=\"ds-field\">Brand name<input class=\"ds-input\" value=\"Tauvel\" autocomplete=\"organization\" required></label>",
+      "css": ".ds-field{display:grid;gap:8px;margin:0;color:var(--color-ink, oklch(0.94 0.005 145));font:400 16px/1.5 var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif)}.ds-input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:12px;color:var(--color-ink, oklch(0.94 0.005 145));font:400 14px/1.5 var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif);background:var(--color-sunken,color-mix(in srgb,var(--color-panel, oklch(0.19 0.004 145)) 55%,var(--color-canvas, oklch(0.145 0.004 145))));border:1px solid var(--color-line-strong, oklch(0.55 0.006 145));border-radius:8px}.ds-input:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:0px}@media(max-width:800px){.ds-input{font-size:16px}}"
+    },
+    {
+      "name": "Studio navigation",
+      "kind": "nav",
+      "refersTo": "studio-navigation-current",
+      "description": "Shared studio links with a visible current page.",
+      "html": "<nav class=\"ds-studio-nav\" aria-label=\"Studios\"><a href=\"/\">Product ads</a><a href=\"/packaging\" aria-current=\"page\">Packaging</a></nav>",
+      "css": ".ds-studio-nav{display:flex;align-items:center;gap:4px;min-width:0;font-family:var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif)}.ds-studio-nav a{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid transparent;border-radius:8px;color:var(--color-muted, oklch(0.73 0.006 145));font-size:14px;font-weight:500;line-height:1.4;text-decoration:none;white-space:nowrap}.ds-studio-nav a:hover{color:var(--color-ink, oklch(0.94 0.005 145));background:var(--color-raised, oklch(0.235 0.004 145))}.ds-studio-nav a[aria-current=\"page\"]{color:var(--color-ink, oklch(0.94 0.005 145));background:var(--color-raised, oklch(0.235 0.004 145));border-color:var(--color-line-strong, oklch(0.55 0.006 145));font-weight:650}.ds-studio-nav a:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:2px}@media(max-width:800px){.ds-studio-nav a{padding-inline:12px}}"
+    },
+    {
+      "name": "Task navigation",
+      "kind": "nav",
+      "refersTo": "workflow-navigation-current",
+      "description": "Packaging workflow buttons with current-step semantics.",
+      "html": "<nav class=\"ds-task-nav\" aria-label=\"Packaging workflow\"><button aria-current=\"step\"><span>1</span>Brief</button><button><span>2</span>Concepts</button><button disabled><span>3</span>Refine</button></nav>",
+      "css": ".ds-task-nav{display:flex;gap:8px;padding-block:16px;border-bottom:1px solid var(--color-line, oklch(0.32 0.005 145));font-family:var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif)}.ds-task-nav button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 20px;font:400 14px/1.5 var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif);color:var(--color-muted, oklch(0.73 0.006 145));background:transparent;border:1px solid transparent;border-radius:8px;cursor:pointer}.ds-task-nav button[aria-current]{color:var(--color-ink, oklch(0.94 0.005 145));background:var(--color-panel, oklch(0.19 0.004 145));border-color:var(--color-line-strong, oklch(0.55 0.006 145));font-weight:600}.ds-task-nav span{display:inline-grid;place-items:center;width:20px;color:var(--color-muted, oklch(0.73 0.006 145));font-variant-numeric:tabular-nums}.ds-task-nav button[aria-current] span{color:var(--color-accent, #b9d780)}.ds-task-nav button:hover:not(:disabled){background:var(--color-raised, oklch(0.235 0.004 145));color:var(--color-ink, oklch(0.94 0.005 145))}.ds-task-nav button:disabled{cursor:not-allowed;opacity:.65}.ds-task-nav button:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:4px}@media(max-width:767px){.ds-task-nav{gap:4px;padding-block:12px}.ds-task-nav button{flex:1;padding:8px}.ds-task-nav span{width:auto}}"
+    },
+    {
+      "name": "Scene choice",
+      "kind": "chip",
+      "refersTo": "scene-chip",
+      "description": "Ads scene-direction chip with a check and pressed state.",
+      "html": "<button class=\"ds-scene-chip\" aria-pressed=\"true\"><span class=\"ds-chip-check\" aria-hidden=\"true\">✓</span>Natural light</button>",
+      "css": ".ds-scene-chip{display:inline-flex;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;padding:12px;font:400 13px/1.5 var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif);color:var(--color-ink, oklch(0.94 0.005 145));background:var(--color-canvas, oklch(0.145 0.004 145));border:1px solid var(--color-line-strong, oklch(0.55 0.006 145));border-radius:5px;cursor:pointer}.ds-scene-chip[aria-pressed=\"true\"]{background:var(--color-accent-soft,color-mix(in srgb,var(--color-accent, #b9d780) 18%,transparent));border-color:var(--color-accent, #b9d780)}.ds-chip-check{width:16px;font-weight:700;color:var(--color-accent, #b9d780)}.ds-scene-chip:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:2px}"
+    },
+    {
+      "name": "Editor group",
+      "kind": "card",
+      "refersTo": "editor-group",
+      "description": "A bordered Ads group for related editing decisions.",
+      "html": "<section class=\"ds-editor-group\" aria-labelledby=\"ds-brand-voice-heading\"><header class=\"ds-editor-heading\"><h2 id=\"ds-brand-voice-heading\">Brand voice</h2><p>Set the message, tone and audience for your creatives.</p></header></section>",
+      "css": ".ds-editor-group{display:grid;gap:24px;min-width:0;margin:0;padding:20px;background:var(--color-raised, oklch(0.235 0.004 145));color:var(--color-ink, oklch(0.94 0.005 145));border:1px solid var(--color-line, oklch(0.32 0.005 145));border-radius:8px;font-family:var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif)}.ds-editor-heading{display:grid;gap:8px}.ds-editor-heading h2{margin:0;font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.3px}.ds-editor-heading p{margin:0;color:var(--color-muted, oklch(0.73 0.006 145));font-size:12px;line-height:1.6}@media(max-width:380px){.ds-editor-group{padding:16px}}"
+    },
+    {
+      "name": "Optional detail disclosure",
+      "kind": "custom",
+      "refersTo": "disclosure",
+      "description": "Native optional fields remain accessible through a clear summary.",
+      "html": "<details class=\"ds-disclosure\"><summary>Audience and constraints <span>Optional</span></summary><p>Audience and packaging requirements.</p></details>",
+      "css": ".ds-disclosure{border-top:1px solid var(--color-line, oklch(0.32 0.005 145));padding-block:4px;min-width:0;color:var(--color-ink, oklch(0.94 0.005 145));font-family:var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif)}.ds-disclosure summary{box-sizing:border-box;min-height:44px;padding:12px 0;cursor:pointer;font-size:14px;font-weight:500}.ds-disclosure summary>span{margin-left:12px;color:var(--color-muted, oklch(0.73 0.006 145));font-size:12px;font-weight:400}.ds-disclosure p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.5}.ds-disclosure summary:focus-visible{outline:2px solid var(--color-accent, #b9d780);outline-offset:4px}"
+    },
+    {
+      "name": "Saved brief values",
+      "kind": "custom",
+      "refersTo": "saved-brief",
+      "description": "Immutable brief information uses compact terms and readable values.",
+      "html": "<div class=\"ds-saved-brief\"><dl><div><dt>Brand</dt><dd>Tauvel</dd></div><div><dt>Product</dt><dd>Daily coffee</dd></div><div><dt>Format</dt><dd>Folding carton</dd></div></dl></div>",
+      "css": ".ds-saved-brief{color:var(--color-ink, oklch(0.94 0.005 145));font-family:var(--font-ui, Geist, \"Helvetica Neue\", Arial, sans-serif)}.ds-saved-brief dl{display:grid;gap:16px;margin-block:16px}.ds-saved-brief dl>div{min-width:0}.ds-saved-brief dt{color:var(--color-muted, oklch(0.73 0.006 145));font-size:12px;font-weight:500;margin:0 0 4px}.ds-saved-brief dd{margin:0;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Neutral graphite studio",
+    "overview": "The neutral graphite studio is calm, precise and capable. Geist gives the interface a consistent working voice; restrained lime identifies actions and state without competing with the creative.\n\nEditing surfaces use visible borders, compact navigation and grouped native controls. The customer’s colors and display typography belong inside artwork and brand previews. This is a working studio for reviewing decisions, with readable supporting text and direct state labels.",
+    "keyCharacteristics": [
+      "Neutral graphite chrome and a restrained lime accent.",
+      "Geist interface typography; customer display faces stay in content.",
+      "Visible field boundaries, explicit selections and keyboard focus.",
+      "Flat work surfaces with space reserved for creative review."
+    ],
+    "rules": [
+      {
+        "name": "The Customer Content Rule",
+        "body": "Keep customer colors and display typography inside brand previews and creatives; studio chrome keeps its own neutral identity.",
+        "section": "colors"
+      },
+      {
+        "name": "The Visible State Rule",
+        "body": "Pair selected color treatments with a border, current-state semantics, a check or an explicit state label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Working Type Rule",
+        "body": "Use Geist for interface headings, controls and prose. Customer display faces are content, not navigation or form typography.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Surface Rule",
+        "body": "Use tonal separation and borders for editor surfaces. Preserve the scoped depth treatments of existing creative previews and selectors rather than spreading them across the workspace.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the studio neutral and apply customer identity only within brand content.",
+      "Do preserve readable field borders, visible keyboard focus and textual selection cues.",
+      "Do group related fields and keep optional detail in native disclosures.",
+      "Do use the shared studio switcher and let task navigation identify the current step.",
+      "Do reflow controls and artwork in a meaningful reading order and honor reduced motion."
+    ],
+    "donts": [
+      "Don’t turn the editor into a marketing landing page or crowd a narrow form with an oversized brand poster.",
+      "Don’t communicate selection through color alone.",
+      "Don’t import customer colors or customer display faces into studio navigation.",
+      "Don’t add decorative motion that delays a task."
+    ]
+  }
+}
