@@ -155,7 +155,12 @@ async function pasteWith(record: StageJob, rawFile: string, rawLocal: string, pl
       : await alignPackshot(packshot, rawLocal, mask);
   const finalFile = `${record.id}.final${suffix}.png`;
   const finalLocal = workDir("outputs", finalFile);
-  const result = await pasteGlyphs(packshot, rawLocal, mask, align, finalLocal, await pasteOptions(paste, placement));
+  const options = await pasteOptions(paste, placement);
+  if (paste.align === "silhouette" && renderCutout && paste.packshotCutout) {
+    options.productMattes = { source: await resolveRef(paste.packshotCutout), render: renderCutout };
+    options.preservePrintBrightness = true;
+  }
+  const result = await pasteGlyphs(packshot, rawLocal, mask, align, finalLocal, options);
   await storeFile(outputKey(finalFile), finalLocal, "image/png");
   const glyphsFile = `${record.id}.glyphs${suffix}.png`;
   const canvas = await sharp(rawLocal).metadata();

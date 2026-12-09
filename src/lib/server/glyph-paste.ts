@@ -1,6 +1,7 @@
 import sharp, { type Sharp } from "sharp";
 import { labelMatch, lumaPlane } from "./label-match";
 import { medianBackground } from "../gray-filter";
+import { cleanProductBoundary, isolatePrint, matchProductExposure } from "./product-finish";
 
 // Find where the packshot landed in an edited image, then paste only its protected glyphs back.
 // The edit model may reframe the shot: detect the box, then refine scale and offset by
@@ -290,6 +291,10 @@ export interface PasteOptions {
   reflection?: boolean;
   /** Remove the model's nearby lettering using its own material, instead of copying source face pixels. */
   repairBackground?: boolean;
+  /** Uploaded product mattes for edge decontamination and source-relative exposure. */
+  productMattes?: { source: string; render: string };
+  /** Keep the source ink at least as bright as its reference instead of dimming it with the pouch. */
+  preservePrintBrightness?: boolean;
 }
 
 export async function pasteGlyphs(packshotPath: string, editedPath: string, maskPath: string, align: Alignment, outputPath: string, options: PasteOptions = {}): Promise<PasteResult> {
@@ -315,24 +320,35 @@ export async function pasteGlyphs(packshotPath: string, editedPath: string, mask
 
   const face = Buffer.alloc(n);
   for (let y = box.y0; y < box.base; y++) for (let x = box.x0; x <= box.x1; x++) face[y * canvas.width + x] = guard[y * canvas.width + x] < 16 ? 1 : 0;
-  const ratio = toneRatio(edited, glyphs, face, canvas, options.toneSigma ?? TONE_SIGMA);
+  let base: Buffer = edited;
+  if (options.productMattes) {
+    const [renderAlpha, sourceAlpha] = await Promise.all([
+      sharp(options.productMattes.render).ensureAlpha().resize(canvas.width, canvas.height, { fit: "fill" }).extractChannel(3).raw().toBuffer(),
+      placeOnCanvas(sharp(options.productMattes.source).ensureAlpha().extractChannel(3), align, size, canvas, 1),
+    ]);
+    const clean = cleanProductBoundary(edited, renderAlpha, canvas, sourceAlpha);
+    base = matchProductExposure(clean.rgb, glyphs, clean.alpha, sourceAlpha, guard);
+  }
+  const ratio = toneRatio(base, glyphs, face, canvas, options.toneSigma ?? TONE_SIGMA);
+  const print = options.preservePrintBrightness ? isolatePrint(glyphs, core, canvas, Math.max(3, Math.round(Math.min(size.width * align.scaleX, size.height * align.scaleY) * .032))) : null;
+  const ink = print?.color ?? glyphs;
   // Feather only outside the confirmed source detail, never through the lettering itself.
   for (let i = 0; i < n; i++) alpha[i] = Math.max(alpha[i], core[i]);
 
   // Soften the reflection strip first so the model's own mirrored text disappears.
   const depth = Math.round((box.base - box.y0) * REFLECTION_DEPTH_SHARE);
   const strip = { left: box.x0, top: box.base + 1, width: box.x1 - box.x0 + 1, height: Math.max(0, Math.min(depth, canvas.height - box.base - 1)) };
-  const out = Buffer.from(edited);
+  const out = Buffer.from(base);
   if (options.repairBackground) {
     const erase = await placeOnCanvas(growMask(sharp(maskPath).greyscale(), PASTE_BAND).blur(PASTE_FEATHER), align, size, canvas, 1);
     const radius = Math.max(3, Math.round(Math.min(size.width * align.scaleX, size.height * align.scaleY) * 0.032));
     for (let c = 0; c < 3; c++) {
-      const plane = Float32Array.from({ length: n }, (_, i) => edited[i * 3 + c]);
+      const plane = Float32Array.from({ length: n }, (_, i) => base[i * 3 + c]);
       const background = medianBackground(plane, canvas.width, canvas.height, radius);
       for (let i = 0; i < n; i++) {
         if (!erase[i]) continue;
         const a = erase[i] / 255;
-        out[i * 3 + c] = Math.round(edited[i * 3 + c] * (1 - a) + background[i] * a);
+        out[i * 3 + c] = Math.round(base[i * 3 + c] * (1 - a) + background[i] * a);
       }
     }
   }
@@ -354,12 +370,12 @@ export async function pasteGlyphs(packshotPath: string, editedPath: string, mask
 
   for (let i = 0; i < n; i++) {
     if (!alpha[i]) continue;
-    const a = alpha[i] / 255;
-    const k = ratio[i];
+    const a = alpha[i] / 255 * (print ? print.alpha[i] / 255 : 1);
+    const k = options.preservePrintBrightness ? Math.max(1, ratio[i]) : ratio[i];
     const y = Math.floor(i / canvas.width);
     const x = i - y * canvas.width;
     for (let c = 0; c < 3; c++) {
-      const toned = Math.min(255, glyphs[i * 3 + c] * k);
+      const toned = Math.min(255, ink[i * 3 + c] * k);
       out[i * 3 + c] = Math.round(out[i * 3 + c] * (1 - a) + toned * a);
     }
     // Mirror about the base line, fading to zero at the strip's far edge.

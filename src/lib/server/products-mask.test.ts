@@ -11,7 +11,7 @@ const root = await mkdtemp(path.join(os.tmpdir(), "oas-mask-tests-"));
 process.env.DATA_ROOT = root;
 delete process.env.BLOB_READ_WRITE_TOKEN;
 const { store } = await import("./store");
-const { ensureCurrentMask, loadUpload, toProductView } = await import("./products");
+const { createUpload, ensureCurrentCutout, ensureCurrentMask, loadUpload, toProductView } = await import("./products");
 type Upload = import("./products").UploadedProduct;
 
 test("legacy products refresh protection using saved boxes without another upload or provider call", async () => {
@@ -22,6 +22,7 @@ test("legacy products refresh protection using saved boxes without another uploa
   const cutout = await sharp(photo).ensureAlpha().png().toBuffer();
   const legacy: Upload = { id, visitor: "mask-test-owner", name: "Foil pouch", status: "ready", error: null, cutoutJobId: "existing", width, height, boxes: [{ x: .1, y: .1, width: .8, height: .8 }], threshold: 30, protectedShare: .4, createdAt: new Date().toISOString() };
   await store().putFile(`products/${id}/packshot.png`, photo, "image/png");
+  await store().putFile(`products/${id}/photo.png`, photo, "image/png");
   await store().putFile(`products/${id}/cutout.png`, cutout, "image/png");
   await store().writeJson(`products/${id}/product.json`, legacy);
   const originalFetch = globalThis.fetch;
@@ -44,3 +45,28 @@ test("legacy products refresh protection using saved boxes without another uploa
 });
 
 test.after(async () => { await rm(root, { recursive: true, force: true }); });
+
+test("transparent uploads reuse their own alpha without a provider call and legacy cutouts repair from the immutable photo", async () => {
+  const width = 256, height = 300, rgba = Buffer.alloc(width * height * 4);
+  for (let i = 0; i < width * height; i++) rgba.set([255, 0, 0, 1], i * 4);
+  for (let y = 30; y < 270; y++) for (let x = 40; x < 216; x++) rgba.set([80, 60, 40, 255], (y * width + x) * 4);
+  const png = await sharp(rgba, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("An existing cutout must not call a provider"); };
+  try {
+    const product = await createUpload(png, "Alpha product", "alpha-test-owner");
+    assert.equal(product.status, "ready");
+    assert.equal(product.cutoutJobId, null);
+    const cutoutKey = `products/${product.id}/cutout.png`;
+    const raw = await sharp((await store().readFile(cutoutKey))!).ensureAlpha().raw().toBuffer();
+    assert.equal(raw[3], 1, "invisible red stays invisible");
+    const legacy = { ...product, cutoutVersion: undefined };
+    const wrong = await sharp(png).removeAlpha().ensureAlpha().png().toBuffer();
+    await store().putFile(cutoutKey, wrong, "image/png");
+    const repaired = await ensureCurrentCutout(legacy);
+    assert.equal(repaired.status, "ready");
+    assert.equal(repaired.cutoutVersion, product.cutoutVersion);
+    assert.equal((await sharp((await store().readFile(cutoutKey))!).ensureAlpha().raw().toBuffer())[3], 1);
+    assert.equal((await store().readFile(`products/${product.id}/photo.png`))!.compare(png), 0);
+  } finally { globalThis.fetch = originalFetch; }
+});

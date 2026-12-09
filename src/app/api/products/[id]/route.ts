@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { describeError } from "@/lib/server/jobs";
-import { loadUpload, toProductView } from "@/lib/server/products";
+import { ensureCurrentCutout, ensureCurrentMask, loadUpload, toProductView } from "@/lib/server/products";
 import { queueUpload } from "@/lib/server/processing";
 import { currentVisitor } from "@/lib/server/visitor";
 import type { UploadedProductView } from "@/lib/studio";
@@ -16,7 +16,8 @@ async function respond(context: Context, resume: boolean): Promise<NextResponse<
     const { id } = await context.params;
     const product = await loadUpload(id, (await currentVisitor()).id);
     if (!product) return NextResponse.json({ error: "That product is not in your workspace." }, { status: 404 });
-    const next = resume || (!product.processing?.runId && product.processing?.state !== "paused") ? await queueUpload(product) : product;
+    let next = resume || (!product.processing?.runId && product.processing?.state !== "paused") ? await queueUpload(product) : product;
+    if (next.status === "ready") next = next.protectedShare === null ? await ensureCurrentCutout(next) : await ensureCurrentMask(next);
     return NextResponse.json(toProductView(next), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const { status, ...rest } = describeError(error);
