@@ -39,7 +39,7 @@ export function prepareProductBoundary(renderAlpha: Buffer, size: Size, sourceAl
   if (sourceAlpha) {
     const source = Float32Array.from(sourceAlpha);
     const sourceMin = grayExtrema(source, width, height, radius * 2, false);
-    const sourceMax = grayExtrema(source, width, height, radius * 2, true);
+    const sourceMax = grayExtrema(source, width, height, radius * 4, true);
     const target = Float32Array.from(renderAlpha);
     const targetMin = grayExtrema(target, width, height, radius * 2, false);
     const targetMax = grayExtrema(target, width, height, radius * 2, true);
@@ -50,12 +50,15 @@ export function prepareProductBoundary(renderAlpha: Buffer, size: Size, sourceAl
   const plane = Float32Array.from(alpha);
   const inset = Math.max(radius, minimumInset);
   const inside = grayExtrema(plane, width, height, inset, false);
-  const outside = grayExtrema(plane, width, height, inset, true);
+  // Removed product pixels still contain product RGB. Background samples must be outside
+  // both silhouettes, otherwise a shifted source edge leaves the old contour behind.
+  const occupied = Float32Array.from(alpha, (value, i) => Math.max(value, renderAlpha[i]));
+  const outside = grayExtrema(occupied, width, height, inset, true);
   const distance = new Uint8Array(n).fill(255), queue = new Int32Array(n);
   let head = 0, tail = 0;
   for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
-    const i = y * width + x, on = alpha[i] >= 128;
-    if ([i - 1, i + 1, i - width, i + width].some(j => (alpha[j] >= 128) !== on)) { distance[i] = 0; queue[tail++] = i; }
+    const i = y * width + x, on = alpha[i] >= 128, wasOn = renderAlpha[i] >= 128;
+    if ([i - 1, i + 1, i - width, i + width].some(j => (alpha[j] >= 128) !== on || (renderAlpha[j] >= 128) !== wasOn)) { distance[i] = 0; queue[tail++] = i; }
   }
   const reach = radius * 2;
   while (head < tail) {

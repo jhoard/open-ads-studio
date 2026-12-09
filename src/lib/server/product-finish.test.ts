@@ -26,6 +26,21 @@ test("a displaced source contour cannot punch a hole in a rendered product", () 
   assert.equal(cleanProductBoundary(rgb, alpha, size, source).alpha[at(45, 20)], 255);
 });
 
+test("a slightly shifted source edge erases the complete old contour using scene pixels", () => {
+  const rgb = Buffer.alloc(n * 3, 210), alpha = Buffer.alloc(n), source = Buffer.alloc(n);
+  for (let y = 20; y < 80; y++) for (let x = 20; x < 80; x++) {
+    alpha[at(x, y)] = 255; rgb.fill(40, at(x, y) * 3, at(x, y) * 3 + 3);
+    if (y >= 23) source[at(x, y)] = 255;
+  }
+  const result = cleanProductBoundary(rgb, alpha, size, source);
+  for (let y = 20; y < 22; y++) {
+    assert.equal(result.alpha[at(45, y)], 0);
+    assert.deepEqual([...result.rgb.subarray(at(45, y) * 3, at(45, y) * 3 + 3)], [210, 210, 210]);
+  }
+  assert.equal(result.rgb[at(45, 45) * 3], 40);
+  assert.equal(result.rgb[at(5, 5) * 3], 210);
+});
+
 test("product exposure can lift a dark face while the background and an already bright product remain unchanged", () => {
   const rgb = Buffer.alloc(n * 3, 30), reference = Buffer.alloc(n * 3, 50), alpha = Buffer.alloc(n), guard = Buffer.alloc(n);
   for (let y = 20; y < 80; y++) for (let x = 20; x < 80; x++) alpha[at(x, y)] = 255;
