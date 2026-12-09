@@ -20,11 +20,12 @@ interface UploadPanelProps {
   threshold: number;
   onBoxes: (boxes: MaskBox[]) => void;
   onThreshold: (threshold: number) => void;
+  maskSaved: boolean;
   protectConfirmed: boolean;
   onConfirm: (confirmed: boolean) => void;
 }
 
-export function UploadPanel({ uploads, live, inviteRequired, boxes, threshold, onBoxes, onThreshold, protectConfirmed, onConfirm }: UploadPanelProps) {
+export function UploadPanel({ uploads, live, inviteRequired, boxes, threshold, onBoxes, onThreshold, maskSaved, protectConfirmed, onConfirm }: UploadPanelProps) {
   const { product, busy, error } = uploads;
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
@@ -91,7 +92,7 @@ export function UploadPanel({ uploads, live, inviteRequired, boxes, threshold, o
       {product.status === "failed" && <p className="notice notice-error" role="alert">{product.error}</p>}
       {product.status === "ready" && (
         <>
-          <p className="hint">Drag boxes over the label and logo in the preview, up to {MAX_MASK_BOXES}. Inside each box, everything that stands out from the label&apos;s own background is protected and pasted back after generation.</p>
+          <p className="hint">Drag boxes over the label and logo in the preview, up to {MAX_MASK_BOXES}. Green marks the print to restore. Check that reflections and broad areas of material stay clear.</p>
           <label className="field">
             <span className="field-label">Threshold: {threshold}</span>
             <input type="range" min={MASK_THRESHOLD.min} max={MASK_THRESHOLD.max} value={threshold} onChange={(event) => onThreshold(Number(event.target.value))} aria-describedby="threshold-hint" />
@@ -104,10 +105,11 @@ export function UploadPanel({ uploads, live, inviteRequired, boxes, threshold, o
               {busy ? "Saving" : "Save label mask"}
             </button>
           </div>
-          {share !== null && <p className="protect-legend">Protected: {share}% of the photo, the label detail inside your boxes</p>}
+          {maskSaved && share !== null && <p className="protect-legend">Protected: {share}% of the photo, the label detail inside your boxes</p>}
+          {!maskSaved && boxes.length > 0 && <p className="hint" role="status">Unsaved label changes. Save the mask before continuing.</p>}
           {error && <p className="notice notice-error" role="alert">{error}</p>}
           <label className="check">
-            <input type="checkbox" checked={protectConfirmed} disabled={share === null} onChange={(event) => onConfirm(event.target.checked)} />
+            <input type="checkbox" checked={protectConfirmed && maskSaved} disabled={!maskSaved} onChange={(event) => onConfirm(event.target.checked)} />
             Protect this region in every creative
           </label>
         </>

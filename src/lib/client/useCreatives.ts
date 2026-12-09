@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { RecipeId } from "@/lib/recipes";
 import type { Creative, Objective } from "@/lib/studio";
 import { TERMINAL_STATUSES, type ApiError, type Brand, type JobView } from "@/lib/types";
@@ -77,19 +77,27 @@ export function useCreatives(): UseCreatives {
   const [copy, setCopyMap] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const loaded = useRef(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const stored = loadStored();
     setCreatives(stored.creatives);
     setApproved(new Set(stored.approved));
     setCopyMap(stored.copy);
-    loaded.current = true;
+    setLoaded(true);
+    let stopped = false;
+    // Finished outputs can be repaired server-side. Reconcile once without resubmitting a job.
+    for (const creative of stored.creatives.filter(item => !item.demo && TERMINAL_STATUSES.includes(item.status))) {
+      void requestStatus<JobView>(`/api/jobs/${creative.id}`, creative.id).then(update => {
+        if (!stopped && !("error" in update)) setCreatives(current => current.map(item => item.id === creative.id ? { ...item, ...update, pollError: null } : item));
+      });
+    }
+    return () => { stopped = true; };
   }, []);
 
   useEffect(() => {
-    if (loaded.current) store(creatives, approved, copy);
-  }, [creatives, approved, copy]);
+    if (loaded) store(creatives, approved, copy);
+  }, [creatives, approved, copy, loaded]);
 
   const poll = useCallback(async (id: string, resume = false): Promise<void> => {
     const update = await requestStatus<JobView>(`/api/jobs/${id}`, id, { resume });

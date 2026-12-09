@@ -6,7 +6,7 @@ import { loadBrand, loadProduct } from "@/lib/server/catalog";
 import { describeError, findJobByKey, toView } from "@/lib/server/jobs";
 import { consumeRun, type RunKind } from "@/lib/server/limits";
 import { accessReason, blockingReason } from "@/lib/server/live";
-import { isProductId, loadUpload } from "@/lib/server/products";
+import { ensureCurrentMask, isProductId, loadUpload, UploadError, type UploadedProduct } from "@/lib/server/products";
 import { RecipeInputError, catalogSource, startRecipe, uploadSource, type ProductSource } from "@/lib/server/runs";
 import { queueJob } from "@/lib/server/processing";
 import { currentVisitor } from "@/lib/server/visitor";
@@ -113,6 +113,7 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
     : fail(reason === "visitor-scene" || reason === "visitor-video" || reason === "global" ? 429 : reason === "invite-required" ? 403 : 503, UPLOAD_UNAVAILABLE[reason]);
 
   let product: ProductSource;
+  let uploadForMask: UploadedProduct | null = null;
   if (productId === CATALOG_PRODUCT) {
     product = catalogSource(await loadProduct());
   } else {
@@ -121,6 +122,7 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
     if (upload.status !== "ready" || upload.protectedShare === null) return fail(422, "Finish the product first: wait for the cutout, then mark the label.");
     if (recipe.id === "reveal-draft" || recipe.id === "reveal-final") return fail(422, "Reveal needs a closed and an open shot of the product. It is available for Tauvel only.");
     product = uploadSource(upload);
+    uploadForMask = upload;
   }
 
   const blocked = blockingReason() ?? (await accessReason());
@@ -129,6 +131,13 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
   const existing = await findJobByKey(body.idempotencyKey);
   if (existing?.visitor && existing.visitor !== visitor.id) return fail(404, "That run is not in your workspace.");
   if (existing) return NextResponse.json({ ...toView(await queueJob(existing)), recipe: recipe.id, demo: false, productId });
+
+  if (uploadForMask && (recipe.id === "scene" || recipe.id === "cinemagraph")) {
+    try { await ensureCurrentMask(uploadForMask); }
+    catch (error) {
+      return fail(error instanceof UploadError ? 422 : 503, error instanceof UploadError ? error.message : "Could not refresh label protection. Try again before generating.");
+    }
+  }
 
   const allowed = await consumeRun(runKind(recipe.id), visitor);
   if (!allowed.ok) return fallback(allowed.reason);

@@ -6,11 +6,11 @@ product
 
 ## Users
 
-Solo brand owners creating product advertising on a laptop or desktop. They review a brand kit, protect product labels, select a recipe, approve creative outputs and export disclosed assets. Context: a focused editing session in ordinary indoor lighting, with a dark preview workspace that keeps attention on the creative.
+Designers and solo brand owners creating product advertising or exploring packaging on a laptop or desktop, with mobile access for review. In Product ads they review a brand kit, protect product labels, select a recipe and export approved creatives. In Packaging they import a website or Markdown client brief, compare directions and refine a selected concept. Context: a focused editing session in ordinary indoor lighting, with a dark preview workspace that keeps attention on the creative.
 
 ## Product Purpose
 
-Turn a product photo and brand URL into on-brand ad stills and video with audio using open-weight ComfyUI workflows. Preserve packaging identity, distinguish demo outputs from live generation, and make review and export decisions understandable.
+Turn a product photo and brand URL into on-brand ad stills and video with audio, or turn a reviewed website/Markdown brief into packaging concepts, using open-weight ComfyUI workflows. Preserve existing product identity in ads. Packaging concepts are new designs for review, not print-ready artwork. Distinguish demo outputs from live generation, and make review and export decisions understandable.
 
 ## Brand Personality
 

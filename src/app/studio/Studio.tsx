@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { emptyKit, neutralDirections, readBrand, restoreKit, type BrandKit } from "@/lib/brand-kit";
+import { WorkspaceNav } from "./WorkspaceNav";
 import { useCreatives, type CreateRequest } from "@/lib/client/useCreatives";
 import { useUploadedProduct } from "@/lib/client/useUploadedProduct";
 import { MASK_THRESHOLD, type MaskBox } from "@/lib/glyph-mask";
@@ -121,10 +122,14 @@ export function Studio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploadId]);
 
-  // The upload is usable once it is cut out and its label mask is saved.
-  const uploadReady = uploads.product?.status === "ready" && uploads.product.protectedShare !== null;
-  const activeProductId = choice === "upload" && uploadReady && uploads.product ? uploads.product.id : "tauvel";
+  // The visible selection must match what was saved before the visitor can confirm it.
+  const maskSaved = uploads.product?.protectedShare != null && threshold === uploads.product.threshold && JSON.stringify(boxes) === JSON.stringify(uploads.product.boxes);
+  const uploadReady = uploads.product?.status === "ready" && maskSaved;
+  const activeProductId = choice === "upload" && uploads.product ? uploads.product.id : "tauvel";
   const productOf = (creative: Creative): string => creative.productId ?? "tauvel";
+
+  const editBoxes = (next: MaskBox[]): void => { setBoxes(next); setProtectConfirmed(false); };
+  const editThreshold = (next: number): void => { setThreshold(next); setProtectConfirmed(false); };
 
   const chooseProduct = (next: ProductChoice): void => {
     setChoice(next);
@@ -249,21 +254,18 @@ export function Studio() {
   const protectOverlay =
     step === PRODUCT && choice === "upload" ? (
       uploadForEditor ? (
-        <BoxEditor packshotUrl={uploadForEditor.packshotUrl as string} cutoutUrl={uploadForEditor.cutoutUrl as string} boxes={boxes} threshold={threshold} onBoxes={setBoxes} />
+        <BoxEditor packshotUrl={uploadForEditor.packshotUrl as string} cutoutUrl={uploadForEditor.cutoutUrl as string} boxes={boxes} threshold={threshold} onBoxes={editBoxes} />
       ) : undefined
     ) : step === PRODUCT && showProtect && data?.product.protectMaskUrl ? (
       <span className="protect-overlay" style={{ "--mask-url": `url(${data.product.protectMaskUrl})` } as CSSProperties} aria-hidden="true" />
     ) : undefined;
 
   return (
-    <div className="shell">
+    <div className="studio-app ads-app">
       <a className="skip-link" href="#studio-editor">Skip to editor</a>
+      <WorkspaceNav current="ads" />
+      <div className="shell ads-shell">
       <nav className="rail" aria-label="Creative workflow">
-        <p className="rail-mark" aria-label="Open Ads Studio">
-          <span>Open Ads<span className="wordmark-dot" aria-hidden="true">.</span></span>
-          <span className="rail-subtitle">Studio</span>
-        </p>
-        <span className="rail-section-label">Workspace</span>
         <ol>
           {STEPS.map((entry, index) => (
             <li key={entry.id}>
@@ -291,9 +293,8 @@ export function Studio() {
       </nav>
 
       <main className="controls" id="studio-editor" ref={controlsRef} tabIndex={-1}>
-        <div className="workspace-context"><span>{brand?.name ?? "Workspace"}</span><span>{String(step + 1).padStart(2, "0")} / 05</span></div>
         {loadError && <p className="notice notice-error" role="alert">{loadError}</p>}
-        {live && <LiveBanner live={live} lastFallback={lastFallback} onUnlocked={refreshLive} />}
+        {live && (step === CREATE || !live.live || Boolean(lastFallback)) && <LiveBanner live={live} lastFallback={lastFallback} onUnlocked={refreshLive} />}
         {data && brand ? (
           <>
             {step === BRAND && <BrandStep kit={brand} catalog={brand.source === "cached" ? data.directionCatalog : neutralDirections(data.directionCatalog)} onKit={updateBrand} sample={data.brand} />}
@@ -309,8 +310,9 @@ export function Studio() {
                     inviteRequired={live?.reason === "invite-required"}
                     boxes={boxes}
                     threshold={threshold}
-                    onBoxes={setBoxes}
-                    onThreshold={setThreshold}
+                    onBoxes={editBoxes}
+                    onThreshold={editThreshold}
+                    maskSaved={maskSaved}
                     protectConfirmed={protectConfirmed}
                     onConfirm={setProtectConfirmed}
                   />
@@ -374,7 +376,7 @@ export function Studio() {
               )}
               {step < STEPS.length - 1 && step !== CREATE && (
                 <button className="button" type="button" disabled={!unlocked[step + 1]} onClick={() => setStep(step + 1)}>
-                  Continue to {STEPS[step + 1].name}<span aria-hidden="true">↗</span>
+                  Continue to {STEPS[step + 1].name}
                 </button>
               )}
               </div>
@@ -398,6 +400,7 @@ export function Studio() {
           custom={step === BRAND && brand && brand.source !== "empty" ? <BrandPreview kit={brand} /> : undefined}
         />
       )}
+      </div>
     </div>
   );
 }

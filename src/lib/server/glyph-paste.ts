@@ -1,5 +1,7 @@
 import sharp, { type Sharp } from "sharp";
 import { labelMatch, lumaPlane } from "./label-match";
+import { medianBackground } from "../gray-filter";
+import { applyProductBoundary, applyProductExposure, isolatePrint, prepareProductBoundary, productExposureGamma, type ProductBoundary } from "./product-finish";
 
 // Find where the packshot landed in an edited image, then paste only its protected glyphs back.
 // The edit model may reframe the shot: detect the box, then refine scale and offset by
@@ -275,6 +277,8 @@ export interface PasteResult {
   labelMatch: number;
   /** Label match of the model's own output before the paste, for comparison. */
   modelLabelMatch: number;
+  /** One clip-wide curve can be reused across frames to avoid exposure pumping. */
+  exposureGamma?: number;
 }
 
 /** Composite the aligned, tone-matched glyphs onto the edit, plus their fading reflection under the base. */
@@ -287,13 +291,38 @@ export interface PasteOptions {
   box?: Box;
   /** Mirror the label under the base, for a box on a glossy surface. Default true. */
   reflection?: boolean;
+  /** Remove the model's nearby lettering using its own material, instead of copying source face pixels. */
+  repairBackground?: boolean;
+  /** Uploaded product mattes for edge decontamination and source-relative exposure. */
+  productMattes?: { source: string; render: string };
+  /** Keep the source ink at least as bright as its reference instead of dimming it with the pouch. */
+  preservePrintBrightness?: boolean;
+  exposureGamma?: number;
+  /** Video chroma subsampling can spread fringe beyond the first boundary pixel. */
+  boundaryInset?: number;
+  /** Per-clip cache, scoped to one immutable source and alignment rather than a global file cache. */
+  session?: PasteSession;
 }
 
-export async function pasteGlyphs(packshotPath: string, editedPath: string, maskPath: string, align: Alignment, outputPath: string, options: PasteOptions = {}): Promise<PasteResult> {
+interface PasteAssets {
+  key: string;
+  size: Canvas;
+  box: { x0: number; x1: number; y0: number; base: number };
+  glyphs: Buffer;
+  alpha: Buffer;
+  guard: Buffer;
+  core: Buffer;
+  face: Buffer;
+  print: ReturnType<typeof isolatePrint> | null;
+  boundary?: ProductBoundary;
+  sourceAlpha?: Buffer;
+  erase?: Buffer;
+}
+export interface PasteSession { assets?: PasteAssets }
+
+async function preparePasteAssets(packshotPath: string, maskPath: string, align: Alignment, canvas: Canvas, options: PasteOptions, key: string): Promise<PasteAssets> {
   const meta = await sharp(packshotPath).metadata();
   const size = { width: meta.width as number, height: meta.height as number };
-  const { data: edited, info } = await sharp(editedPath).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const canvas = { width: info.width, height: info.height };
   const n = canvas.width * canvas.height;
 
   const sourceBox = options.box ?? (await detectBox(packshotPath));
@@ -312,12 +341,57 @@ export async function pasteGlyphs(packshotPath: string, editedPath: string, mask
 
   const face = Buffer.alloc(n);
   for (let y = box.y0; y < box.base; y++) for (let x = box.x0; x <= box.x1; x++) face[y * canvas.width + x] = guard[y * canvas.width + x] < 16 ? 1 : 0;
-  const ratio = toneRatio(edited, glyphs, face, canvas, options.toneSigma ?? TONE_SIGMA);
+  for (let i = 0; i < n; i++) alpha[i] = Math.max(alpha[i], core[i]);
+  const print = options.preservePrintBrightness ? isolatePrint(glyphs, core, canvas, Math.max(3, Math.round(Math.min(size.width * align.scaleX, size.height * align.scaleY) * .032))) : null;
+  const assets: PasteAssets = { key, size, box, glyphs, alpha, guard, core, face, print };
+  if (options.productMattes) {
+    const [renderAlpha, sourceAlpha] = await Promise.all([
+      sharp(options.productMattes.render).ensureAlpha().resize(canvas.width, canvas.height, { fit: "fill" }).extractChannel(3).raw().toBuffer(),
+      placeOnCanvas(sharp(options.productMattes.source).ensureAlpha().extractChannel(3), align, size, canvas, 1),
+    ]);
+    assets.boundary = prepareProductBoundary(renderAlpha, canvas, sourceAlpha, options.boundaryInset);
+    assets.sourceAlpha = sourceAlpha;
+  }
+  if (options.repairBackground) assets.erase = await placeOnCanvas(growMask(sharp(maskPath).greyscale(), PASTE_BAND).blur(PASTE_FEATHER), align, size, canvas, 1);
+  return assets;
+}
+
+export async function pasteGlyphs(packshotPath: string, editedPath: string, maskPath: string, align: Alignment, outputPath: string, options: PasteOptions = {}): Promise<PasteResult> {
+  const { data: edited, info } = await sharp(editedPath).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const canvas = { width: info.width, height: info.height }, n = canvas.width * canvas.height;
+  const key = JSON.stringify([packshotPath, maskPath, align, canvas, options.box, options.pasteBand, options.repairBackground, options.productMattes, options.preservePrintBrightness, options.boundaryInset]);
+  let assets = options.session?.assets;
+  if (!assets || assets.key !== key) {
+    assets = await preparePasteAssets(packshotPath, maskPath, align, canvas, options, key);
+    if (options.session) options.session.assets = assets;
+  }
+  const { size, box, glyphs, alpha, guard, core, face, print, erase } = assets;
+  let base: Buffer = edited;
+  let exposureGamma: number | undefined;
+  if (assets.boundary && assets.sourceAlpha) {
+    const clean = applyProductBoundary(edited, assets.boundary);
+    exposureGamma = options.exposureGamma ?? productExposureGamma(clean.rgb, glyphs, clean.alpha, assets.sourceAlpha, guard);
+    base = applyProductExposure(clean.rgb, clean.alpha, exposureGamma);
+  }
+  const ratio = toneRatio(base, glyphs, face, canvas, options.toneSigma ?? TONE_SIGMA);
+  const ink = print?.color ?? glyphs;
 
   // Soften the reflection strip first so the model's own mirrored text disappears.
   const depth = Math.round((box.base - box.y0) * REFLECTION_DEPTH_SHARE);
   const strip = { left: box.x0, top: box.base + 1, width: box.x1 - box.x0 + 1, height: Math.max(0, Math.min(depth, canvas.height - box.base - 1)) };
-  const out = Buffer.from(edited);
+  const out = Buffer.from(base);
+  if (erase) {
+    const radius = Math.max(3, Math.round(Math.min(size.width * align.scaleX, size.height * align.scaleY) * 0.032));
+    for (let c = 0; c < 3; c++) {
+      const plane = Float32Array.from({ length: n }, (_, i) => base[i * 3 + c]);
+      const background = medianBackground(plane, canvas.width, canvas.height, radius);
+      for (let i = 0; i < n; i++) {
+        if (!erase[i]) continue;
+        const a = erase[i] / 255;
+        out[i * 3 + c] = Math.round(base[i * 3 + c] * (1 - a) + background[i] * a);
+      }
+    }
+  }
   const reflect = options.reflection ?? true;
   if (reflect && strip.height > 0) {
     const soft = await sharp(edited, { raw: { ...canvas, channels: 3 } }).blur(REFLECTION_SOFTEN_SIGMA).raw().toBuffer();
@@ -336,12 +410,12 @@ export async function pasteGlyphs(packshotPath: string, editedPath: string, mask
 
   for (let i = 0; i < n; i++) {
     if (!alpha[i]) continue;
-    const a = alpha[i] / 255;
-    const k = ratio[i];
+    const a = alpha[i] / 255 * (print ? print.alpha[i] / 255 : 1);
+    const k = options.preservePrintBrightness ? Math.max(1, ratio[i]) : ratio[i];
     const y = Math.floor(i / canvas.width);
     const x = i - y * canvas.width;
     for (let c = 0; c < 3; c++) {
-      const toned = Math.min(255, glyphs[i * 3 + c] * k);
+      const toned = Math.min(255, ink[i * 3 + c] * k);
       out[i * 3 + c] = Math.round(out[i * 3 + c] * (1 - a) + toned * a);
     }
     // Mirror about the base line, fading to zero at the strip's far edge.
@@ -361,6 +435,7 @@ export async function pasteGlyphs(packshotPath: string, editedPath: string, mask
   return {
     labelMatch: labelMatch(source, lumaPlane(out, canvas.width, canvas.height), core),
     modelLabelMatch: labelMatch(source, lumaPlane(edited, canvas.width, canvas.height), core),
+    exposureGamma,
   };
 }
 

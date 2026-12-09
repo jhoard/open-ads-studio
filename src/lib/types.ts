@@ -6,7 +6,7 @@
  * scene-relight: the Scene recipe. Qwen relights the packshot in place, then the box is detected and
  * only the protected glyphs are pasted back (tone-matched, plus their reflection).
  */
-export type StageName = "scene" | "scene-set" | "scene-edit" | "scene-composite" | "scene-relight" | "vfx-ltx" | "vfx-reveal" | "hero-h3" | "cutout";
+export type StageName = "scene" | "scene-set" | "scene-edit" | "scene-composite" | "scene-relight" | "vfx-ltx" | "vfx-reveal" | "hero-h3" | "cutout" | "packaging-concept" | "packaging-edit";
 
 export const ASPECT_RATIOS = ["9:16", "1:1", "16:9", "3:4"] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
@@ -88,6 +88,8 @@ export interface StageParams {
   durationSeconds?: number;
   /** VFX only: mask image in keyframe px (white = paste from the end frame); takes precedence over pasteRect. */
   pasteMaskPath?: string;
+  /** Restore only ink in the server post-step instead of a whole rectangular keyframe panel. */
+  postProcessLabel?: boolean;
   /** scene-composite only. */
   composite?: CompositeParams;
 }
@@ -151,7 +153,7 @@ export interface StageJob {
    */
   glyphPaste?: { packshotPath: FileRef; protectMaskPath: FileRef; align?: AlignMode; packshotCutout?: FileRef };
   /** Post-step inputs for a cinemagraph: the Scene still it animates, and the packshot and mask behind its label. */
-  clipPaste?: { stillPath: FileRef; packshotPath: FileRef; protectMaskPath: FileRef; alignment?: { scaleX: number; scaleY: number; dx: number; dy: number; score: number }; reflection?: boolean };
+  clipPaste?: { stillPath: FileRef; packshotPath: FileRef; protectMaskPath: FileRef; alignment?: { scaleX: number; scaleY: number; dx: number; dy: number; score: number }; reflection?: boolean; packshotCutout?: FileRef; stillCutout?: FileRef; box?: Rect; postVfx?: boolean };
   /** The packshot-to-render fit a Scene's paste used, so a Cinemagraph of it reuses the same placement. */
   alignment?: { scaleX: number; scaleY: number; dx: number; dy: number; score: number };
   /** In-progress post-step: the render's cutout job (silhouette alignment), and who is finishing the job. */

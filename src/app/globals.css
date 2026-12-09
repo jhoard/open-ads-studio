@@ -42,7 +42,7 @@
   --color-panel: oklch(0.19 0.004 145);
   --color-raised: oklch(0.235 0.004 145);
   --color-ink: oklch(0.94 0.005 145);
-  --color-accent: oklch(0.91 0.205 126);
+  --color-accent: #b9d780;
   /* The restored-glyph highlight on Review: an app signal, not taken from any brand. */
   --color-glyph: #f3d08a;
 

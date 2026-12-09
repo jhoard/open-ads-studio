@@ -4,7 +4,7 @@ An open-weights rebuild of Higgsfield Ads Studio, built for Comfy's "Open Source
 
 Product photo + brand kit in. Label-exact ad stills and short video with audio out. Every generation step is an open-weight model running as a ComfyUI workflow; the JSON for each one is in [`/workflows`](workflows).
 
-**What makes it different:** AI ad tools garble packaging. Open Ads Studio never lets a model repaint the label. The model relights the real packshot in place, then its gold glyphs, a protected region, are found and pasted back tone-matched to the scene, and motion is keyframed from first and last frames.
+**What makes it different:** In the product-ad workflow, the model relights the real packshot in place, then its gold glyphs, a protected region, are found and pasted back tone-matched to the scene, and motion is keyframed from first and last frames. The separate packaging workspace creates new concept designs from a brief; those images need designer review for copy and geometry.
 
 **Live:** https://open-ads-studio.vercel.app (demo mode: example renders, auto-deployed from `main`).
 
@@ -82,6 +82,10 @@ Review the name, palette, logo URL, typography, voice, audience, and scene setti
 
 Next, upload a photo showing one product from one angle (front and back views separately), wait for its BiRefNet cutout, box its label and logo, save the mask, and confirm protection. Create a Scene, review its label match and copy, approve it, and download the pack. Each live job stores the brand snapshot used at submission. Exports use that snapshot's colors and public logo (or the brand name when the logo is unavailable), and include `brand.json` with a matching provenance reference. Export typography currently uses bundled OFL fonts; imported font names are references, not downloaded font files. Uploaded products do not receive Tauvel's copy or supplement category. Automated copy checks remain conservative; they do not assess a new product's regulatory category.
 
+Uploads with an existing product transparency mask reuse it directly. Other photos use BiRefNet, with the result constrained by any original transparency so hidden edge colors cannot become opaque. Older cutouts and masks refresh without another generation call. Upload protection detects light and dark lettering against local material, so foil and broad highlights are not treated as blocks of text. Scene finishing cleans the narrow product contour, lifts an underexposed product toward its source exposure, and transfers print without copying its old material into antialiased edges. Repaired files receive versioned image URLs, and saved creatives check for updated results when reopened. See [restoration verification](docs/LABEL-RESTORATION-FIX.md).
+
+Packaging concepts and revisions also protect transparent model inputs and finish their own generated artwork using a product matte, narrow edge cleanup and a bounded shadow lift. Video restores print without rectangular source panels, carries Scene mattes into Cinemagraph finishing, and reuses one exposure curve across frames. Frame count, rational frame rate and optional audio are preserved. See [media finishing and verification](docs/MEDIA-QUALITY.md).
+
 Reveal remains available only for the sample product because uploads do not yet accept two reveal keyframes. Cinemagraph animates a finished Scene of the selected product. If live generation is unavailable or a limit is reached, uploaded products receive a clear error rather than a sample render.
 
 Generation and finishing run in durable background workflows, so closing the tab does not stop a job. Reopen the same site in the same browser to restore saved uploads and creatives. If a status check fails, use **Check status** to resume that job without starting another Scene. Large shape changes between the source and render are rejected before label restoration; a high pixel-similarity score alone does not prove correct placement.
@@ -89,6 +93,18 @@ Generation and finishing run in durable background workflows, so closing the tab
 Vercel deployments must enable access to System Environment Variables so Workflow receives `VERCEL_DEPLOYMENT_ID`. The `withWorkflow` integration provisions its queue and state on Vercel. Local development uses Workflow's local backend; keep the local server running while work finishes.
 
 For hosted live mode, configure `GENERATION_MODE=live`, `COMFY_API_KEY`, `VISITOR_SALT`, `BLOB_READ_WRITE_TOKEN`, and `KV_REST_API_URL` / `KV_REST_API_TOKEN`. Blob stores uploads, outputs and job records; Upstash enforces 10 Scene runs and 3 video runs per visitor per UTC day, plus a shared 150-run daily cap. BiRefNet uploads have a separate cap of five per visitor per day. Defaults live in `src/lib/server/limits.ts`. Hosted live generation stays off if the required guards are missing. Local files remain supported for local runs.
+
+### Packaging concepts
+
+Open **Packaging concepts** in the workspace navigation, or visit `/packaging` in a deployment containing this feature. Start with a public website URL, upload a client `.md` brief, or enter the brief directly. Website import supplies brand details; review them and add the product description before generating. No product photo is required. An optional reference image can guide the result.
+
+The workspace has three views: **Brief**, **Concepts** and **Refine**. In Brief, choose folding carton, stand-up pouch or bottle and review the grouped product, copy, brand and optional constraints. **Generate three concepts** creates Essential, Expressive and Material directions using Qwen-Image-Edit 2509. The set uses three image runs from the same allowance as Scenes.
+
+Concepts shows the latest version of each direction, with older versions kept in compact history. Selecting a direction opens Refine with its image beside the controls. Inspect it at full size, describe a change, and generate a refinement for one image run. A revision can be compared with its previous version. Refinement uses the selected concept's saved brief; editing the separate draft applies to a new set. **Edit brief for a new set** explicitly copies a saved brief into the draft. Returning visitors open Concepts first.
+
+Jobs finish in the background. Return to the same deployment in the same browser to recover your history. **Check status** and **Resume request** recover existing work; generating another direction or refinement spends a new run. Keep the same browser data to retain access to private concepts and references.
+
+**Download concept pack** exports the selected PNG, Markdown/JSON brief, direction, prompt, revision lineage and disclosure/provenance in a ZIP. These are visual concepts for review, not print-ready artwork, dielines or guaranteed exact typography. Live mode, invite access where configured, and the existing spend guards are required. Demo mode does not substitute example packaging results. See [the workflow and verification notes](docs/PACKAGING-WORKFLOW.md).
 
 Run recipes from the command line:
 
@@ -160,6 +176,8 @@ API-format files in `/workflows` are what the app submits. The four the recipes 
 |---|---|---|
 | `workflows/cutout.json` | BiRefNet background removal | [`ui/cutout.json`](workflows/ui/cutout.json), [screenshot](docs/img/workflow-cutout.png) |
 | `workflows/scene-edit.json` | Scene: Qwen-Image-Edit 2509 relights the packshot in place on an art-directed set (glyph paste follows in app code) | [`ui/scene-edit.json`](workflows/ui/scene-edit.json), [screenshot](docs/img/workflow-scene-edit.png) |
+| `workflows/packaging-concept.json` | Qwen-Image-Edit 2509 generates a packaging direction from a brief on a blank canvas | |
+| `workflows/packaging-edit.json` | Qwen-Image-Edit 2509 generates a direction with a reference image, or refines a selected concept | |
 | `workflows/vfx-ltx-reveal.json` | Reveal (Draft): LTX-2 first and last keyframe video with the protected paste on every frame | [`ui/vfx-ltx-reveal.json`](workflows/ui/vfx-ltx-reveal.json), [screenshot](docs/img/workflow-vfx-ltx-reveal.png) |
 | `workflows/hero-h3.json` | Reveal (Final) and Cinemagraph: MiniMax H3 first and last keyframe video with native audio | [`ui/hero-h3.json`](workflows/ui/hero-h3.json), [screenshot](docs/img/workflow-hero-h3.png) |
 | `workflows/scene-set.json` | Qwen-Image-Edit 2509 renders an art-directed set with no product in it (earlier recipe) | |

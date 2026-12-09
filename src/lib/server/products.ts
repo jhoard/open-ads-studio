@@ -1,8 +1,8 @@
 import { Comfy } from "@comfyorg/sdk";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import sharp, { type Metadata } from "sharp";
-import { MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyph-mask";
+import { GLYPH_MASK_VERSION, MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyph-mask";
 import type { UploadedProductView } from "@/lib/studio";
 import { TERMINAL_STATUSES, type JobStatus, type ProcessingState } from "@/lib/types";
 import type { ProductType } from "@/lib/scene-staging";
@@ -10,6 +10,7 @@ import { MAX_UPLOAD_BYTES } from "./config";
 import { countProductRegions } from "./product-views";
 import { localFile, store, workDir } from "./store";
 import { buildWorkflow } from "./workflows";
+import { hasProductAlpha, respectSourceAlpha } from "./product-alpha";
 
 // Bring your own product: an upload is validated, re-encoded (which drops EXIF and any other metadata),
 // cut out with BiRefNet on Comfy Cloud, and placed on a neutral ground as the packshot. The visitor then
@@ -21,6 +22,7 @@ const MAX_INPUT_SIDE = 12000;
 const MAX_STORED_SIDE = 1536;
 const PACKSHOT_GROUND = "#ebe9e5";
 const MAX_NAME_LENGTH = 60;
+const CUTOUT_VERSION = 1;
 const PRODUCT_ID_PATTERN = /^[0-9a-f-]{36}$/i;
 
 export interface UploadedProduct {
@@ -32,12 +34,15 @@ export interface UploadedProduct {
   productType?: ProductType;
   status: "cutting" | "ready" | "failed";
   error: string | null;
-  cutoutJobId: string;
+  cutoutJobId: string | null;
+  cutoutVersion?: number;
   width: number;
   height: number;
   boxes: MaskBox[];
   threshold: number;
   protectedShare: number | null;
+  maskVersion?: number;
+  maskHash?: string;
   createdAt: string;
 }
 
@@ -66,9 +71,9 @@ export function toProductView(product: UploadedProduct): UploadedProductView {
     status: product.status,
     error: product.error,
     photoUrl: file("photo"),
-    packshotUrl: product.status === "ready" ? file("packshot") : null,
-    cutoutUrl: product.status === "ready" ? file("cutout") : null,
-    maskUrl: product.protectedShare !== null ? `${file("mask")}?alpha=1&v=${product.threshold}-${product.boxes.length}` : null,
+    packshotUrl: product.status === "ready" ? `${file("packshot")}?v=${product.cutoutVersion ?? 0}` : null,
+    cutoutUrl: product.status === "ready" ? `${file("cutout")}?v=${product.cutoutVersion ?? 0}` : null,
+    maskUrl: product.protectedShare !== null ? `${file("mask")}?alpha=1&v=${product.maskVersion ?? 1}-${product.maskHash?.slice(0, 12) ?? `${product.threshold}-${product.boxes.length}`}` : null,
     boxes: product.boxes,
     threshold: product.threshold,
     protectedShare: product.protectedShare,
@@ -99,9 +104,6 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
   const { png, width, height } = await normalise(data);
   const id = randomUUID();
   await store().putFile(productKey(id, "photo.png"), png, "image/png");
-  const client = new Comfy({ timeoutMs: 30_000 });
-  const workflow = await buildWorkflow(client, "cutout", { imagePath: await localFile(productKey(id, "photo.png")), aspect: "3:4", prompt: "", seed: 0 });
-  const submitted = await client.submit(workflow, { idempotencyKey: `${id}:upload-cutout` });
   const name = rawName.replace(/[^\p{L}\p{N} .,&'-]/gu, "").trim().slice(0, MAX_NAME_LENGTH) || "Your product";
   const product: UploadedProduct = {
     id,
@@ -110,7 +112,7 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
     productType,
     status: "cutting",
     error: null,
-    cutoutJobId: submitted.id,
+    cutoutJobId: null,
     width,
     height,
     boxes: [],
@@ -118,6 +120,10 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
     protectedShare: null,
     createdAt: new Date().toISOString(),
   };
+  if (await hasProductAlpha(png)) return saveCutout(product, png);
+  const client = new Comfy({ timeoutMs: 30_000 });
+  const workflow = await buildWorkflow(client, "cutout", { imagePath: await localFile(productKey(id, "photo.png")), aspect: "3:4", prompt: "", seed: 0 });
+  product.cutoutJobId = (await client.submit(workflow, { idempotencyKey: `${id}:upload-cutout` })).id;
   await saveUpload(product);
   return product;
 }
@@ -125,6 +131,7 @@ export async function createUpload(data: Buffer, rawName: string, visitor: strin
 /** Poll the cutout; when it lands, store it and compose the packshot on a neutral ground. */
 export async function syncUpload(product: UploadedProduct): Promise<UploadedProduct> {
   if (product.status !== "cutting") return product;
+  if (!product.cutoutJobId) throw new UploadError("The cutout job is missing. Upload the product again.");
   const job = await new Comfy({ timeoutMs: 30_000 }).jobs.get(product.cutoutJobId);
   if (!TERMINAL_STATUSES.includes(job.status as JobStatus)) return product;
   const output = job.status === "succeeded" ? job.getOutputs("3").find((candidate) => candidate.contentType.startsWith("image/")) : undefined;
@@ -137,7 +144,13 @@ export async function syncUpload(product: UploadedProduct): Promise<UploadedProd
   await mkdir(workDir("products", product.id), { recursive: true });
   await output.toFile(local, { timeoutMs: 45_000 });
   // The cutout comes back at the photo's size; keep it exactly aligned with the photo.
-  const cutout = await sharp(local).ensureAlpha().resize(product.width, product.height, { fit: "fill" }).png().toBuffer();
+  const generated = await sharp(local).ensureAlpha().resize(product.width, product.height, { fit: "fill" }).png().toBuffer();
+  const photo = await store().readFile(productKey(product.id, "photo.png"));
+  if (!photo) throw new UploadError("The product photo is missing. Upload it again.");
+  return saveCutout(product, await respectSourceAlpha(generated, photo));
+}
+
+async function saveCutout(product: UploadedProduct, cutout: Buffer): Promise<UploadedProduct> {
   const opaque = await coverage(cutout);
   if (opaque < 0.01) {
     const failed = { ...product, status: "failed" as const, error: "No product was found in the photo. Try a clearer shot on a plain background." };
@@ -155,9 +168,23 @@ export async function syncUpload(product: UploadedProduct): Promise<UploadedProd
     .toBuffer();
   await store().putFile(productKey(product.id, "cutout.png"), cutout, "image/png");
   await store().putFile(productKey(product.id, "packshot.png"), packshot, "image/png");
-  const ready = { ...product, status: "ready" as const };
+  const ready = { ...product, status: "ready" as const, cutoutVersion: CUTOUT_VERSION };
   await saveUpload(ready);
   return ready;
+}
+
+/** Repair legacy uploads whose hidden edge colors were promoted by background removal. */
+export async function ensureCurrentCutout(product: UploadedProduct): Promise<UploadedProduct> {
+  if (product.status !== "ready" || product.cutoutVersion === CUTOUT_VERSION) return product;
+  const photo = await store().readFile(productKey(product.id, "photo.png"));
+  if (!photo) throw new UploadError("The product photo is missing. Upload it again.");
+  const previous = await store().readFile(productKey(product.id, "cutout.png"));
+  if (!previous) throw new UploadError("The product cutout is missing. Upload it again.");
+  // Preserve the previous derived asset; the original uploaded photo is immutable.
+  await store().putFile(productKey(product.id, `cutout-legacy-${createHash("sha256").update(previous).digest("hex").slice(0, 12)}.png`), previous, "image/png");
+  const repaired = await saveCutout(product, await hasProductAlpha(photo) ? photo : await respectSourceAlpha(previous, photo));
+  if (repaired.status !== "ready") throw new UploadError(repaired.error ?? "The product cutout could not be repaired.");
+  return repaired;
 }
 
 const MULTI_VIEW_ERROR = "This photo shows the product more than once, like a front and back side by side. Upload one product from one angle, and add other views as separate uploads.";
@@ -184,6 +211,7 @@ async function coverage(rgba: Buffer): Promise<number> {
 /** Rebuild the glyph mask from the visitor's boxes and threshold, on the packshot, inside the product. */
 export async function updateMask(product: UploadedProduct, boxes: MaskBox[], threshold: number): Promise<UploadedProduct> {
   if (product.status !== "ready") throw new UploadError("The product is still being cut out.");
+  product = await ensureCurrentCutout(product);
   const clamped = Math.round(Math.min(MASK_THRESHOLD.max, Math.max(MASK_THRESHOLD.min, threshold)));
   const [packshot, cutout] = await Promise.all([store().readFile(productKey(product.id, "packshot.png")), store().readFile(productKey(product.id, "cutout.png"))]);
   if (!packshot || !cutout) throw new UploadError("The product files are missing; upload it again.");
@@ -197,9 +225,21 @@ export async function updateMask(product: UploadedProduct, boxes: MaskBox[], thr
   if (on === 0) throw new UploadError("No label detail was found inside the boxes. Draw them over the text, or lower the threshold.");
   const png = await sharp(Buffer.from(mask), { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
   await store().putFile(productKey(product.id, "mask.png"), png, "image/png");
-  const updated = { ...product, boxes, threshold: clamped, protectedShare: on / mask.length };
+  const updated = { ...product, boxes, threshold: clamped, protectedShare: on / mask.length, maskVersion: GLYPH_MASK_VERSION, maskHash: createHash("sha256").update(png).digest("hex") };
   await saveUpload(updated);
   return updated;
+}
+
+/** Existing products keep their boxes; refresh legacy masks before spending on another Scene. */
+export async function ensureCurrentMask(product: UploadedProduct): Promise<UploadedProduct> {
+  const previous = product;
+  product = await ensureCurrentCutout(product);
+  if (previous === product && product.maskVersion === GLYPH_MASK_VERSION && product.maskHash) {
+    const png = await store().readFile(productKey(product.id, "mask.png"));
+    // Older deployments can overwrite mask.png while preserving unknown metadata fields.
+    if (png && createHash("sha256").update(png).digest("hex") === product.maskHash) return product;
+  }
+  return updateMask(product, product.boxes, product.threshold);
 }
 
 export const UPLOAD_FILES = { photo: "photo.png", packshot: "packshot.png", mask: "mask.png", cutout: "cutout.png" } as const;
