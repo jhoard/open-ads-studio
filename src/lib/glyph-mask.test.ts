@@ -63,6 +63,32 @@ test("weak isolated texture is rejected but strong punctuation is kept", () => {
   assert.equal(mask[20 * 80 + 50], 255);
 });
 
+test("local background estimation includes context outside the selection box", () => {
+  const width = 200, height = 160;
+  const luma = new Float32Array(width * height).fill(40);
+  // The left selection edge cuts through a narrow printed stroke. Cropping the input
+  // at that edge would make it look like a broad material field and lose the letter.
+  for (let y = 60; y < 90; y++) for (let x = 39; x < 45; x++) luma[y * width + x] = 230;
+  const mask = buildGlyphMask(luma, null, width, height, [{ x: .2, y: .25, width: .6, height: .6 }], 30);
+  assert.equal(mask[75 * width + 42], 255, "visible part of the stroke is protected");
+  assert.equal(mask[75 * width + 50], 0, "surrounding material remains clear");
+  assert.equal(mask[75 * width + 38], 0, "context is not selected outside the box");
+});
+
+test("detached reflection fragments stay clear while print groups and explicitly boxed marks survive", () => {
+  const width = 200, height = 160;
+  const luma = new Float32Array(width * height).fill(40);
+  for (let y = 50; y < 65; y++) for (const x of [35, 36, 41, 42]) luma[y * width + x] = 230;
+  luma[60 * width + 48] = 230; // punctuation beside the lettering
+  for (let y = 30; y < 33; y++) for (let x = 150; x < 153; x++) luma[y * width + x] = 230;
+  const mask = buildGlyphMask(luma, null, width, height, [{ x: .1, y: .1, width: .8, height: .8 }], 30);
+  assert.equal(mask[55 * width + 35], 255);
+  assert.equal(mask[60 * width + 48], 255, "punctuation belongs to the print group");
+  assert.equal(mask[31 * width + 151], 0, "small detached material fragment stays clear");
+  const explicit = buildGlyphMask(luma, null, width, height, [{ x: .7, y: .1, width: .15, height: .2 }], 30);
+  assert.equal(explicit[31 * width + 151], 255, "a visitor can deliberately protect a small isolated mark with its own box");
+});
+
 test("anti-alias growth never paints outside the product cutout", () => {
   const luma = label();
   const alpha = new Uint8Array(W * H).fill(255);

@@ -33,7 +33,7 @@ test("legacy products refresh protection using saved boxes without another uploa
     assert.equal(updated.id, legacy.id);
     assert.ok(updated.protectedShare! > 0 && updated.protectedShare! < .1);
     assert.equal((await loadUpload(id, legacy.visitor))?.maskVersion, GLYPH_MASK_VERSION);
-    assert.match(toProductView(updated).maskUrl!, /v=2-/);
+    assert.ok(toProductView(updated).maskUrl!.includes(`v=${GLYPH_MASK_VERSION}-`));
     assert.equal(await ensureCurrentMask(updated), updated, "current masks do not rebuild");
     const stale = await sharp(Buffer.alloc(width * height, 255), { raw: { width, height, channels: 1 } }).png().toBuffer();
     await store().putFile(`products/${id}/mask.png`, stale, "image/png");

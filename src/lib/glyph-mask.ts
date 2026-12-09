@@ -13,7 +13,7 @@ export interface MaskBox {
 
 export const MASK_THRESHOLD = { min: 8, max: 120, default: 40 } as const;
 export const MAX_MASK_BOXES = 6;
-export const GLYPH_MASK_VERSION = 2;
+export const GLYPH_MASK_VERSION = 3;
 const MIN_BOX_PX = 6;
 const GROW_PX = 1; // include each glyph's anti-aliased edge
 
@@ -42,19 +42,25 @@ export function buildGlyphMask(luma: ArrayLike<number>, alpha: ArrayLike<number>
   for (const box of boxes) {
     const px = toPixels(box, width, height);
     if (!px) continue;
-    const w = px.x1 - px.x0 + 1, h = px.y1 - px.y0 + 1;
+    // A selection boundary must not become an image boundary for local background estimation.
+    // Include the complete opening/closing and median neighborhoods, then clip selection below.
+    const edgeRadius = Math.max(2, Math.round(radius / 3));
+    const padding = radius * 2 + edgeRadius;
+    const x0 = Math.max(0, px.x0 - padding), y0 = Math.max(0, px.y0 - padding);
+    const x1 = Math.min(width - 1, px.x1 + padding), y1 = Math.min(height - 1, px.y1 + padding);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
     const region = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) region[y * w + x] = luma[(y + px.y0) * width + x + px.x0];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) region[y * w + x] = luma[(y + y0) * width + x + x0];
     const opened = grayExtrema(grayExtrema(region, w, h, radius, false), w, h, radius, true);
     const closed = grayExtrema(grayExtrema(region, w, h, radius, true), w, h, radius, false);
     const background = medianBackground(region, w, h, radius * 2);
-    const edgeRadius = Math.max(2, Math.round(radius / 3));
     const high = grayExtrema(background, w, h, edgeRadius, true);
     const low = grayExtrema(background, w, h, edgeRadius, false);
     const candidates = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const j = y * w + x, i = (y + px.y0) * width + x + px.x0;
+        if (x + x0 < px.x0 || x + x0 > px.x1 || y + y0 < px.y0 || y + y0 > px.y1) continue;
+        const j = y * w + x, i = (y + y0) * width + x + x0;
         if (alpha && alpha[i] < 128) continue;
         // A broad foil/panel boundary is material, not a letter. Keep it out of the repair mask.
         if (high[j] - low[j] > threshold * 0.5) continue;
@@ -63,7 +69,7 @@ export function buildGlyphMask(luma: ArrayLike<number>, alpha: ArrayLike<number>
       }
     }
     // Reject weak isolated texture; retain high-contrast punctuation even when it is very small.
-    const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+    const seen = new Uint8Array(w * h), queue = new Int32Array(w * h), clean = new Uint8Array(w * h);
     for (let root = 0; root < candidates.length; root++) {
       if (!candidates[root] || seen[root]) continue;
       let head = 0, tail = 1, peak = 0;
@@ -79,9 +85,31 @@ export function buildGlyphMask(luma: ArrayLike<number>, alpha: ArrayLike<number>
         }
       }
       if (tail < radius * 2 && peak < threshold * 2) continue;
-      for (let k = 0; k < tail; k++) {
-        const j = queue[k]; core[(px.y0 + Math.floor(j / w)) * width + px.x0 + j % w] = 255;
+      for (let k = 0; k < tail; k++) clean[queue[k]] = 1;
+    }
+    // Print forms groups of nearby strokes. Tiny, detached reflection fragments should not be
+    // pasted beside those groups. A single explicitly boxed mark remains protectable on its own.
+    const nearby = grayExtrema(Float32Array.from(clean), w, h, radius, true);
+    const groups = new Uint32Array(w * h), ink = [0];
+    for (let root = 0; root < nearby.length; root++) {
+      if (!nearby[root] || groups[root]) continue;
+      const group = ink.length;
+      ink.push(0);
+      let head = 0, tail = 1;
+      queue[0] = root; groups[root] = group;
+      while (head < tail) {
+        const j = queue[head++], x = j % w, y = Math.floor(j / w);
+        ink[group] += clean[j];
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
+          const next = yy * w + xx;
+          if (nearby[next] && !groups[next]) { groups[next] = group; queue[tail++] = next; }
+        }
       }
+    }
+    for (let j = 0; j < clean.length; j++) {
+      if (clean[j] && (ink.length === 2 || ink[groups[j]] >= radius * radius * 2)) core[(y0 + Math.floor(j / w)) * width + x0 + j % w] = 255;
     }
   }
   const grown = new Uint8Array(core);

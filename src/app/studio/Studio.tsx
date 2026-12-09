@@ -122,10 +122,14 @@ export function Studio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploadId]);
 
-  // The upload is usable once it is cut out and its label mask is saved.
-  const uploadReady = uploads.product?.status === "ready" && uploads.product.protectedShare !== null;
-  const activeProductId = choice === "upload" && uploadReady && uploads.product ? uploads.product.id : "tauvel";
+  // The visible selection must match what was saved before the visitor can confirm it.
+  const maskSaved = uploads.product?.protectedShare != null && threshold === uploads.product.threshold && JSON.stringify(boxes) === JSON.stringify(uploads.product.boxes);
+  const uploadReady = uploads.product?.status === "ready" && maskSaved;
+  const activeProductId = choice === "upload" && uploads.product ? uploads.product.id : "tauvel";
   const productOf = (creative: Creative): string => creative.productId ?? "tauvel";
+
+  const editBoxes = (next: MaskBox[]): void => { setBoxes(next); setProtectConfirmed(false); };
+  const editThreshold = (next: number): void => { setThreshold(next); setProtectConfirmed(false); };
 
   const chooseProduct = (next: ProductChoice): void => {
     setChoice(next);
@@ -250,7 +254,7 @@ export function Studio() {
   const protectOverlay =
     step === PRODUCT && choice === "upload" ? (
       uploadForEditor ? (
-        <BoxEditor packshotUrl={uploadForEditor.packshotUrl as string} cutoutUrl={uploadForEditor.cutoutUrl as string} boxes={boxes} threshold={threshold} onBoxes={setBoxes} />
+        <BoxEditor packshotUrl={uploadForEditor.packshotUrl as string} cutoutUrl={uploadForEditor.cutoutUrl as string} boxes={boxes} threshold={threshold} onBoxes={editBoxes} />
       ) : undefined
     ) : step === PRODUCT && showProtect && data?.product.protectMaskUrl ? (
       <span className="protect-overlay" style={{ "--mask-url": `url(${data.product.protectMaskUrl})` } as CSSProperties} aria-hidden="true" />
@@ -306,8 +310,9 @@ export function Studio() {
                     inviteRequired={live?.reason === "invite-required"}
                     boxes={boxes}
                     threshold={threshold}
-                    onBoxes={setBoxes}
-                    onThreshold={setThreshold}
+                    onBoxes={editBoxes}
+                    onThreshold={editThreshold}
+                    maskSaved={maskSaved}
                     protectConfirmed={protectConfirmed}
                     onConfirm={setProtectConfirmed}
                   />
