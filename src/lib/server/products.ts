@@ -1,8 +1,8 @@
 import { Comfy } from "@comfyorg/sdk";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import sharp, { type Metadata } from "sharp";
-import { MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyph-mask";
+import { GLYPH_MASK_VERSION, MASK_THRESHOLD, buildGlyphMask, lumaOf, type MaskBox } from "@/lib/glyph-mask";
 import type { UploadedProductView } from "@/lib/studio";
 import { TERMINAL_STATUSES, type JobStatus, type ProcessingState } from "@/lib/types";
 import type { ProductType } from "@/lib/scene-staging";
@@ -38,6 +38,8 @@ export interface UploadedProduct {
   boxes: MaskBox[];
   threshold: number;
   protectedShare: number | null;
+  maskVersion?: number;
+  maskHash?: string;
   createdAt: string;
 }
 
@@ -68,7 +70,7 @@ export function toProductView(product: UploadedProduct): UploadedProductView {
     photoUrl: file("photo"),
     packshotUrl: product.status === "ready" ? file("packshot") : null,
     cutoutUrl: product.status === "ready" ? file("cutout") : null,
-    maskUrl: product.protectedShare !== null ? `${file("mask")}?alpha=1&v=${product.threshold}-${product.boxes.length}` : null,
+    maskUrl: product.protectedShare !== null ? `${file("mask")}?alpha=1&v=${product.maskVersion ?? 1}-${product.maskHash?.slice(0, 12) ?? `${product.threshold}-${product.boxes.length}`}` : null,
     boxes: product.boxes,
     threshold: product.threshold,
     protectedShare: product.protectedShare,
@@ -197,9 +199,19 @@ export async function updateMask(product: UploadedProduct, boxes: MaskBox[], thr
   if (on === 0) throw new UploadError("No label detail was found inside the boxes. Draw them over the text, or lower the threshold.");
   const png = await sharp(Buffer.from(mask), { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
   await store().putFile(productKey(product.id, "mask.png"), png, "image/png");
-  const updated = { ...product, boxes, threshold: clamped, protectedShare: on / mask.length };
+  const updated = { ...product, boxes, threshold: clamped, protectedShare: on / mask.length, maskVersion: GLYPH_MASK_VERSION, maskHash: createHash("sha256").update(png).digest("hex") };
   await saveUpload(updated);
   return updated;
+}
+
+/** Existing products keep their boxes; refresh legacy masks before spending on another Scene. */
+export async function ensureCurrentMask(product: UploadedProduct): Promise<UploadedProduct> {
+  if (product.maskVersion === GLYPH_MASK_VERSION && product.maskHash) {
+    const png = await store().readFile(productKey(product.id, "mask.png"));
+    // Older deployments can overwrite mask.png while preserving unknown metadata fields.
+    if (png && createHash("sha256").update(png).digest("hex") === product.maskHash) return product;
+  }
+  return updateMask(product, product.boxes, product.threshold);
 }
 
 export const UPLOAD_FILES = { photo: "photo.png", packshot: "packshot.png", mask: "mask.png", cutout: "cutout.png" } as const;

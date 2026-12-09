@@ -1,6 +1,7 @@
-// Build a protect mask from boxes drawn over a label: inside each box, pixels that differ from the
-// box's own background by more than the threshold are glyphs. Pure, so the browser previews exactly
-// what the server stores.
+import { grayExtrema, medianBackground } from "./gray-filter";
+
+// Detect light and dark lettering against its local material, not a single border color.
+// Pure, so browser preview and saved masks use exactly the same pixels.
 
 /** A box in image fractions (0 to 1), so it survives any display size. */
 export interface MaskBox {
@@ -12,8 +13,8 @@ export interface MaskBox {
 
 export const MASK_THRESHOLD = { min: 8, max: 120, default: 40 } as const;
 export const MAX_MASK_BOXES = 6;
+export const GLYPH_MASK_VERSION = 2;
 const MIN_BOX_PX = 6;
-const BORDER_PX = 2; // ring sampled for the box's local background
 const GROW_PX = 1; // include each glyph's anti-aliased edge
 
 export interface PixelBox {
@@ -31,39 +32,55 @@ export function toPixels(box: MaskBox, width: number, height: number): PixelBox 
   return x1 - x0 + 1 >= MIN_BOX_PX && y1 - y0 + 1 >= MIN_BOX_PX ? { x0, y0, x1, y1 } : null;
 }
 
-function median(values: number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
-/** Luminance of the box's border ring: the label's background, whatever color it is. */
-function backgroundOf(luma: ArrayLike<number>, width: number, box: PixelBox): number {
-  const ring: number[] = [];
-  for (let y = box.y0; y <= box.y1; y++) {
-    for (let x = box.x0; x <= box.x1; x++) {
-      const edge = Math.min(x - box.x0, box.x1 - x, y - box.y0, box.y1 - y);
-      if (edge < BORDER_PX) ring.push(luma[y * width + x]);
-    }
-  }
-  return median(ring);
-}
-
 /**
  * Glyph mask (0 or 255 per pixel). `luma` is 0-255 luminance; `alpha`, when given, keeps the mask on the
  * product only (the cutout's opaque pixels).
  */
 export function buildGlyphMask(luma: ArrayLike<number>, alpha: ArrayLike<number> | null, width: number, height: number, boxes: MaskBox[], threshold: number): Uint8Array {
   const core = new Uint8Array(width * height);
+  const radius = Math.max(3, Math.round(Math.min(width, height) * 0.016));
   for (const box of boxes) {
     const px = toPixels(box, width, height);
     if (!px) continue;
-    const background = backgroundOf(luma, width, px);
-    for (let y = px.y0; y <= px.y1; y++) {
-      for (let x = px.x0; x <= px.x1; x++) {
-        const i = y * width + x;
+    const w = px.x1 - px.x0 + 1, h = px.y1 - px.y0 + 1;
+    const region = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) region[y * w + x] = luma[(y + px.y0) * width + x + px.x0];
+    const opened = grayExtrema(grayExtrema(region, w, h, radius, false), w, h, radius, true);
+    const closed = grayExtrema(grayExtrema(region, w, h, radius, true), w, h, radius, false);
+    const background = medianBackground(region, w, h, radius * 2);
+    const edgeRadius = Math.max(2, Math.round(radius / 3));
+    const high = grayExtrema(background, w, h, edgeRadius, true);
+    const low = grayExtrema(background, w, h, edgeRadius, false);
+    const candidates = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const j = y * w + x, i = (y + px.y0) * width + x + px.x0;
         if (alpha && alpha[i] < 128) continue;
-        if (Math.abs(luma[i] - background) > threshold) core[i] = 255;
+        // A broad foil/panel boundary is material, not a letter. Keep it out of the repair mask.
+        if (high[j] - low[j] > threshold * 0.5) continue;
+        const contrast = region[j] - background[j];
+        if ((contrast > threshold && region[j] - opened[j] > threshold) || (-contrast > threshold && closed[j] - region[j] > threshold)) candidates[j] = 1;
+      }
+    }
+    // Reject weak isolated texture; retain high-contrast punctuation even when it is very small.
+    const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+    for (let root = 0; root < candidates.length; root++) {
+      if (!candidates[root] || seen[root]) continue;
+      let head = 0, tail = 1, peak = 0;
+      queue[0] = root; seen[root] = 1;
+      while (head < tail) {
+        const j = queue[head++], x = j % w, y = Math.floor(j / w);
+        peak = Math.max(peak, Math.abs(region[j] - background[j]));
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || xx >= w || yy < 0 || yy >= h) continue;
+          const next = yy * w + xx;
+          if (candidates[next] && !seen[next]) { seen[next] = 1; queue[tail++] = next; }
+        }
+      }
+      if (tail < radius * 2 && peak < threshold * 2) continue;
+      for (let k = 0; k < tail; k++) {
+        const j = queue[k]; core[(px.y0 + Math.floor(j / w)) * width + px.x0 + j % w] = 255;
       }
     }
   }
@@ -74,7 +91,7 @@ export function buildGlyphMask(luma: ArrayLike<number>, alpha: ArrayLike<number>
       for (let dy = -GROW_PX; dy <= GROW_PX; dy++) {
         for (let dx = -GROW_PX; dx <= GROW_PX; dx++) {
           const yy = y + dy, xx = x + dx;
-          if (yy >= 0 && yy < height && xx >= 0 && xx < width) grown[yy * width + xx] = 255;
+          if (yy >= 0 && yy < height && xx >= 0 && xx < width && (!alpha || alpha[yy * width + xx] >= 128)) grown[yy * width + xx] = 255;
         }
       }
     }

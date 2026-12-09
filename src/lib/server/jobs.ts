@@ -1,5 +1,5 @@
 import { Comfy, ComfyError, Forbidden, InsufficientCredits, MissingCredentials, QueueFull, Unauthorized } from "@comfyorg/sdk";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
@@ -137,7 +137,7 @@ type Placement = "green-box" | "silhouette";
 async function pasteOptions(paste: NonNullable<StageJob["glyphPaste"]>, placement: Placement): Promise<PasteOptions> {
   if (placement !== "silhouette" || !paste.packshotCutout) return {};
   // The product box comes from its own cutout. Uploads assume no glossy surface, so no mirrored reflection.
-  return { box: await silhouetteBox(await resolveRef(paste.packshotCutout)), reflection: paste.align === "best" };
+  return { box: await silhouetteBox(await resolveRef(paste.packshotCutout)), reflection: paste.align === "best", ...(paste.align === "silhouette" ? { pasteBand: 0, repairBackground: true } : {}) };
 }
 
 interface PasteOutcome {
@@ -385,6 +385,7 @@ async function finish(claimed: StageJob, update: Partial<StageJob>): Promise<Sta
 }
 
 export function toView(record: StageJob): JobView {
+  const version = (file: string) => createHash("sha256").update(file).digest("hex").slice(0, 12);
   return {
     processing: record.processing,
     phase: record.post?.rawFile || record.post?.claimedAt ? "finishing" : "generating",
@@ -404,10 +405,10 @@ export function toView(record: StageJob): JobView {
     createdAt: record.createdAt,
     startedAt: record.startedAt,
     completedAt: record.completedAt,
-    outputUrl: record.outputFile ? `/api/jobs/${record.id}/output` : null,
+    outputUrl: record.outputFile ? `/api/jobs/${record.id}/output?v=${version(record.outputFile)}` : null,
     outputKind: record.outputKind,
-    rawUrl: record.extraFiles?.raw ? `/api/jobs/${record.id}/output?file=raw` : null,
-    glyphsUrl: record.extraFiles?.glyphs ? `/api/jobs/${record.id}/output?file=glyphs` : null,
+    rawUrl: record.extraFiles?.raw ? `/api/jobs/${record.id}/output?file=raw&v=${version(record.extraFiles.raw)}` : null,
+    glyphsUrl: record.extraFiles?.glyphs ? `/api/jobs/${record.id}/output?file=glyphs&v=${version(record.extraFiles.glyphs)}` : null,
     labelMatch: record.labelMatch?.final ?? null,
     modelLabelMatch: record.labelMatch?.model ?? null,
     waitTimeoutSeconds: WAIT_TIMEOUT_SECONDS,

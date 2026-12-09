@@ -26,9 +26,9 @@ test("nothing outside the boxes is protected, even high-contrast pixels", () => 
   assert.ok(!on(mask, 35, 5), "dark edge outside the box");
 });
 
-test("a higher threshold drops faint detail; the alpha keeps the mask on the product", () => {
+test("a higher threshold drops faint lettering; the alpha keeps the mask on the product", () => {
   const luma = label();
-  luma[3 * W + 20] = 170; // faint mark, 30 below the background
+  for (let y = 3; y <= 9; y++) luma[y * W + 20] = 170; // faint stroke, 30 below the background
   const box = [{ x: 0.1, y: 0.1, width: 0.5, height: 0.8 }];
   assert.ok(on(buildGlyphMask(luma, null, W, H, box, 20), 20, 3));
   assert.ok(!on(buildGlyphMask(luma, null, W, H, box, 40), 20, 3));
@@ -36,6 +36,39 @@ test("a higher threshold drops faint detail; the alpha keeps the mask on the pro
   for (let y = 0; y < H; y++) for (let x = 0; x < 13; x++) alpha[y * W + x] = 0;
   const masked = buildGlyphMask(luma, alpha, W, H, box, 40);
   assert.ok(!on(masked, 11, 9) && on(masked, 14, 9));
+});
+
+test("one label box detects both ink polarities without copying a broad foil band or highlights", () => {
+  const width = 200, height = 160;
+  const luma = new Float32Array(width * height).fill(30);
+  for (let y = 90; y <= 130; y++) for (let x = 0; x < width; x++) luma[y * width + x] = 200;
+  for (let y = 35; y <= 60; y++) for (let x = 45; x <= 50; x++) luma[y * width + x] = 230;
+  for (let y = 100; y <= 120; y++) for (let x = 70; x <= 75; x++) luma[y * width + x] = 20;
+  for (let y = 25; y <= 70; y++) for (let x = 130; x <= 180; x++) luma[y * width + x] += 70 * Math.exp(-((x - 155) ** 2 + (y - 48) ** 2) / 400);
+  const mask = buildGlyphMask(luma, null, width, height, [{ x: .05, y: .05, width: .9, height: .9 }], 30);
+  const value = (x: number, y: number) => mask[y * width + x];
+  assert.equal(value(47, 45), 255, "light lettering on dark material");
+  assert.equal(value(72, 110), 255, "dark lettering on foil");
+  assert.equal(value(110, 110), 0, "blank foil is not lettering");
+  assert.equal(value(110, 90), 0, "material boundary is not lettering");
+  assert.equal(value(155, 48), 0, "broad lighting highlight is not lettering");
+});
+
+test("weak isolated texture is rejected but strong punctuation is kept", () => {
+  const luma = new Float32Array(80 * 60).fill(60);
+  luma[20 * 80 + 20] = 90;
+  luma[20 * 80 + 50] = 240;
+  const mask = buildGlyphMask(luma, null, 80, 60, [{ x: .1, y: .1, width: .8, height: .8 }], 20);
+  assert.equal(mask[20 * 80 + 20], 0);
+  assert.equal(mask[20 * 80 + 50], 255);
+});
+
+test("anti-alias growth never paints outside the product cutout", () => {
+  const luma = label();
+  const alpha = new Uint8Array(W * H).fill(255);
+  for (let y = 0; y < H; y++) for (let x = 0; x < 13; x++) alpha[y * W + x] = 0;
+  const mask = buildGlyphMask(luma, alpha, W, H, [{ x: .1, y: .1, width: .5, height: .8 }], 40);
+  assert.ok(mask.every((value, i) => !value || alpha[i] >= 128));
 });
 
 test("parseBoxes rejects out-of-range, overflowing and too many boxes", () => {

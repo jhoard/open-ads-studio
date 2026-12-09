@@ -9,7 +9,7 @@ import type { StageJob } from "@/lib/types";
 // Isolated filesystem and fake provider transport. These tests cannot spend generation credits.
 const root = await mkdtemp(path.join(os.tmpdir(), "oas-job-tests-"));
 process.env.DATA_ROOT = root;
-const { findJob, syncJob } = await import("./jobs");
+const { findJob, syncJob, toView } = await import("./jobs");
 const { DATA_ROOT } = await import("./config");
 assert.equal(DATA_ROOT, root);
 delete process.env.BLOB_READ_WRITE_TOKEN;
@@ -77,6 +77,15 @@ test("terminal jobs never call the provider again", async () => {
   globalThis.fetch = async () => { throw new Error("Must not call provider"); };
   const job = record("finished", { status: "succeeded", outputFile: "existing.png" });
   assert.equal(await syncJob(job), job);
+});
+
+test("a repaired file gets a new cache URL without changing the job or raw comparison", () => {
+  const original = record("repaired", { status: "succeeded", outputFile: "original.final.png", extraFiles: { raw: "original.png", glyphs: "original.glyphs.png" } });
+  const repaired = { ...original, outputFile: "repaired.final-v2.png", extraFiles: { ...original.extraFiles, glyphs: "repaired.glyphs-v2.png" } };
+  assert.notEqual(toView(original).outputUrl, toView(repaired).outputUrl);
+  assert.notEqual(toView(original).glyphsUrl, toView(repaired).glyphsUrl);
+  assert.equal(toView(original).rawUrl, toView(repaired).rawUrl);
+  assert.equal(toView(original).id, toView(repaired).id);
 });
 
 test.after(async () => {
