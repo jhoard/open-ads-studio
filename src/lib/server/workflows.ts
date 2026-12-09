@@ -3,6 +3,7 @@ import { imageSizeFromFile } from "image-size/fromFile";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import { modelImage } from "./model-image";
 import type { Rect, StageName, StageParams } from "@/lib/types";
 import { dataPath } from "./config";
 import {
@@ -87,7 +88,7 @@ const bindSceneSet: Binder = async (workflow, _client, params) => {
 
 // Edit an existing set (same size out), for example adding the frozen splash to a calm set.
 const bindSceneEdit: Binder = async (workflow, client, params) => {
-  workflow.setInput("78", "image", client.assets.fromFile(params.imagePath));
+  workflow.setInput("78", "image", client.assets.fromFile(await modelImage(params.imagePath)));
   bindQwen(workflow, params);
 };
 
@@ -128,7 +129,7 @@ async function rectMask(rect: Rect, size: Size): Promise<string> {
 
 const bindVfxSingle: Binder = async (workflow, client, { imagePath, aspect, prompt, seed }) => {
   const size = VIDEO_SIZE[aspect];
-  workflow.setInput("98", "image", client.assets.fromFile(imagePath));
+  workflow.setInput("98", "image", client.assets.fromFile(await modelImage(imagePath)));
   workflow.setInput("102", "resize_type.width", size.width);
   workflow.setInput("102", "resize_type.height", size.height);
   workflow.setInput("92:3", "text", prompt);
@@ -147,8 +148,8 @@ const bindVfxReveal: Binder = async (workflow, client, params) => {
     workflow.setInput("205", "strength", endStrength);
   }
   const size = VIDEO_SIZE[aspect];
-  workflow.setInput("98", "image", client.assets.fromFile(imagePath));
-  workflow.setInput("200", "image", client.assets.fromFile(endImagePath));
+  workflow.setInput("98", "image", client.assets.fromFile(await modelImage(imagePath)));
+  workflow.setInput("200", "image", client.assets.fromFile(await modelImage(endImagePath)));
   for (const node of ["102", "201", "209"]) {
     workflow.setInput(node, "resize_type.width", size.width);
     workflow.setInput(node, "resize_type.height", size.height);
@@ -158,6 +159,7 @@ const bindVfxReveal: Binder = async (workflow, client, params) => {
   workflow.setInput("92:3", "text", prompt);
   workflow.setInput("92:11", "noise_seed", seed);
   workflow.setInput("92:67", "noise_seed", seed);
+  if (params.postProcessLabel) workflow.setInput("92:97", "images", ["92:95", 0]);
 };
 
 /** Size and place the H3 sleeve-paste mask, mapping source pixels through the frames' center-crop resize. */
@@ -175,11 +177,11 @@ async function bindHeroPaste(workflow: Workflow, size: Size, endImagePath: strin
   workflow.setInput("142", "y", mapped.y);
 }
 
-const bindHero: Binder = async (workflow, client, { imagePath, endImagePath, pasteRect, aspect, prompt, seed, durationSeconds }) => {
+const bindHero: Binder = async (workflow, client, { imagePath, endImagePath, pasteRect, aspect, prompt, seed, durationSeconds, postProcessLabel }) => {
   if (!endImagePath) throw new Error("The H3 hero needs a last frame (endImagePath).");
   const size = HERO_SIZE[aspect];
-  workflow.setInput("114", "image", client.assets.fromFile(imagePath));
-  workflow.setInput("131", "image", client.assets.fromFile(endImagePath));
+  workflow.setInput("114", "image", client.assets.fromFile(await modelImage(imagePath)));
+  workflow.setInput("131", "image", client.assets.fromFile(await modelImage(endImagePath)));
   for (const node of ["130", "132"]) {
     workflow.setInput(node, "resize_type.width", size.width);
     workflow.setInput(node, "resize_type.height", size.height);
@@ -190,6 +192,7 @@ const bindHero: Binder = async (workflow, client, { imagePath, endImagePath, pas
   workflow.setInput("105:15", "noise_seed", seed);
   workflow.setInput("105:111", "value", durationSeconds ?? DEFAULT_HERO_SECONDS);
   await bindHeroPaste(workflow, size, endImagePath, pasteRect);
+  if (postProcessLabel) workflow.setInput("105:91", "images", ["105:10", 0]);
 };
 
 // BiRefNet background removal: RGBA out, the product's silhouette in the alpha.

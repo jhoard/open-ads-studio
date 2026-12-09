@@ -5,6 +5,8 @@ import { productPhotoPath, protectMaskPath } from "./catalog";
 import { createJob, findJob, outputRef, resolveRef } from "./jobs";
 import { productRef, type UploadedProduct } from "./products";
 import { CINEMAGRAPH_PROMPT, CINEMAGRAPH_SECONDS, REVEAL_PROMPT, REVEAL_SOUND, relightPrompt } from "./prompts";
+import { store } from "./store";
+import { revealProtection } from "./video-protection";
 
 // Maps a Create-step recipe to the job that renders it.
 
@@ -87,6 +89,8 @@ export async function startRecipe(brand: Brand, product: ProductSource, request:
     const paste = source.glyphPaste as NonNullable<StageJob["glyphPaste"]>;
     const still = outputRef(source.outputFile as string);
     const stillPath = await resolveRef(still);
+    const cutout = source.extraFiles?.renderCutout ?? `${source.id}.render-cutout.png`;
+    const stillCutout = await store().readFile(`outputs/${cutout}`) ? outputRef(cutout) : undefined;
     return createJob({
       ...base,
       brand: source.brand ?? brand,
@@ -99,6 +103,8 @@ export async function startRecipe(brand: Brand, product: ProductSource, request:
         protectMaskPath: paste.protectMaskPath,
         ...(source.alignment ? { alignment: source.alignment } : {}),
         reflection: paste.align !== "silhouette",
+        ...(paste.packshotCutout ? { packshotCutout: paste.packshotCutout } : {}),
+        ...(stillCutout ? { stillCutout } : {}),
       },
     });
   }
@@ -106,17 +112,21 @@ export async function startRecipe(brand: Brand, product: ProductSource, request:
   const reveal = product.reveal;
   if (!reveal) throw new RecipeInputError("Reveal needs a closed and an open shot of the product. It is available for Tauvel only.");
   const final = request.recipe === "reveal-final";
+  const endPath = await resolveRef(reveal.end);
+  const protectMaskPath = await revealProtection(endPath, reveal.sleeveRect);
   return createJob({
     ...base,
     stage: final ? "hero-h3" : "vfx-reveal",
     label: final ? "Reveal: Final" : "Reveal: Draft",
     params: {
       imagePath: await resolveRef(reveal.start),
-      endImagePath: await resolveRef(reveal.end),
+      endImagePath: endPath,
       pasteRect: reveal.sleeveRect,
+      postProcessLabel: true,
       aspect: REVEAL_ASPECT,
       prompt: final ? REVEAL_PROMPT + REVEAL_SOUND : REVEAL_PROMPT,
       seed,
     },
+    clipPaste: { stillPath: reveal.end, packshotPath: reveal.end, protectMaskPath, alignment: { scaleX: 1, scaleY: 1, dx: 0, dy: 0, score: 1 }, reflection: false, box: reveal.sleeveRect, postVfx: false },
   });
 }

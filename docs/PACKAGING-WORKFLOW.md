@@ -45,3 +45,7 @@ The live check covered carton generation and refinement. Pouch and bottle are su
 5. Download the concept pack. Report the direction, requested change, visible result and any error text. If status checking fails, use Check status or Resume request before generating new work.
 
 Preview history belongs to the visitor's browser identity. Another browser or device starts with separate history. The shared daily cap may limit further tests; each new set costs three image runs and each refinement costs one.
+
+## Edge and lighting correction, December 9
+
+Transparent references are safely composited before model upload. Each new concept or revision retains its raw render and runs a BiRefNet matte step for narrow edge cleanup and bounded shadow correction. The generated design is preserved; reference artwork is not pasted over it. Exports include the finished image and its finishing provenance. See [media quality and validation](MEDIA-QUALITY.md), including the pending live check blocked by the deleted Comfy workspace behind the local API key.

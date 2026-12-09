@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { Comfy } from "@comfyorg/sdk";
+import sharp from "sharp";
 import type { StageJob } from "@/lib/types";
 
 // Isolated filesystem and fake provider transport. These tests cannot spend generation credits.
@@ -24,10 +25,10 @@ const record = (id: string, change: Partial<StageJob> = {}): StageJob => ({
   outputFile: null, outputKind: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), startedAt: null, completedAt: null, ...change,
 });
 
-function transport(options: { failDownload?: boolean; node?: string } = {}) {
+function transport(options: { failDownload?: boolean; node?: string; data?: Buffer } = {}) {
   globalThis.fetch = async (input) => {
     const url = String(input);
-    if (url.includes("/assets/")) return options.failDownload ? new Response("download failed", { status: 500 }) : new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+    if (url.includes("/assets/")) return options.failDownload ? new Response("download failed", { status: 500 }) : new Response(new Uint8Array(options.data ?? [1, 2, 3]), { headers: { "Content-Type": "image/png" } });
     if (url.includes("/jobs/")) return Response.json({
       id: "existing-primary", status: "succeeded", queue_position: null, error: null,
       started_at: "2026-12-01T00:00:00Z", completed_at: "2026-12-01T00:00:01Z",
@@ -86,6 +87,62 @@ test("a repaired file gets a new cache URL without changing the job or raw compa
   assert.notEqual(toView(original).glyphsUrl, toView(repaired).glyphsUrl);
   assert.equal(toView(original).rawUrl, toView(repaired).rawUrl);
   assert.equal(toView(original).id, toView(repaired).id);
+});
+
+test("both packaging stages checkpoint one finishing cutout and publish a corrected image with its raw render retained", async () => {
+  const width = 128, height = 160;
+  const photo = await sharp({ create: { width, height, channels: 3, background: "#303030" } }).png().toBuffer();
+  const alpha = Buffer.alloc(width * height * 4);
+  for (let y = 20; y < 145; y++) for (let x = 30; x < 100; x++) alpha.set([48, 48, 48, 255], (y * width + x) * 4);
+  const matte = await sharp(alpha, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  for (const stage of ["packaging-concept", "packaging-edit"] as const) {
+    const job = record(stage, { stage });
+    await store().writeJson(`jobs/${job.id}.json`, job);
+    const keys: string[] = [];
+    Comfy.prototype.submit = async (_workflow, options) => { keys.push(options!.idempotencyKey!); return { id: "concept-cutout" } as never; };
+    transport({ node: "469", data: photo });
+    const pending = await syncJob(job);
+    assert.equal(pending.status, "running");
+    assert.equal(pending.outputFile, null);
+    assert.equal(pending.post?.cutoutJobId, "concept-cutout");
+    assert.deepEqual(keys, [`${job.id}:render-cutout`]);
+    transport({ node: "3", data: matte });
+    const done = await syncJob(pending);
+    assert.equal(done.status, "succeeded");
+    assert.equal(done.outputFile, `${job.id}.quality.png`);
+    assert.equal(done.extraFiles?.raw, `${job.id}.png`);
+    assert.equal(done.extraFiles?.renderCutout, `${job.id}.render-cutout.png`);
+    assert.deepEqual(await store().readFile(`outputs/${job.id}.png`), photo);
+    assert.deepEqual(keys, [`${job.id}:render-cutout`]);
+  }
+});
+
+test("an uncertain concept cutout submission keeps its key and a failed matte finishes with an error and retained raw output", async () => {
+  const job = record("concept-retry", { stage: "packaging-edit" });
+  const image = await sharp({ create: { width: 128, height: 160, channels: 3, background: "#303030" } }).png().toBuffer();
+  await store().writeJson(`jobs/${job.id}.json`, job);
+  const keys: string[] = [];
+  Comfy.prototype.submit = async (_workflow, options) => {
+    keys.push(options!.idempotencyKey!);
+    if (keys.length === 1) throw new Error("Submission reply lost");
+    return { id: "same-concept-cutout" } as never;
+  };
+  transport({ node: "469", data: image });
+  await assert.rejects(syncJob(job), /Submission reply lost/);
+  const checkpoint = await findJob(job.id);
+  assert.equal(checkpoint?.post?.rawFile, `${job.id}.png`);
+  const pending = await syncJob(checkpoint!);
+  assert.deepEqual(keys, ["concept-retry:render-cutout", "concept-retry:render-cutout"]);
+  const empty = await sharp({ create: { width: 128, height: 160, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+  transport({ node: "3", data: empty });
+  const failed = await syncJob(pending);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.errorType, "concept_finishing_failed");
+  assert.equal(failed.outputFile, null);
+  assert.equal(failed.extraFiles?.raw, `${job.id}.png`);
+  assert.deepEqual(await store().readFile(`outputs/${job.id}.png`), image);
+  globalThis.fetch = async () => { throw new Error("Failed terminal jobs must not resubmit"); };
+  assert.equal(await syncJob(failed), failed);
 });
 
 test.after(async () => {

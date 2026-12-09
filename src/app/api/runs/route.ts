@@ -132,7 +132,7 @@ export async function POST(request: Request): Promise<NextResponse<Creative | Ap
   if (existing?.visitor && existing.visitor !== visitor.id) return fail(404, "That run is not in your workspace.");
   if (existing) return NextResponse.json({ ...toView(await queueJob(existing)), recipe: recipe.id, demo: false, productId });
 
-  if (uploadForMask && recipe.id === "scene") {
+  if (uploadForMask && (recipe.id === "scene" || recipe.id === "cinemagraph")) {
     try { await ensureCurrentMask(uploadForMask); }
     catch (error) {
       return fail(error instanceof UploadError ? 422 : 503, error instanceof UploadError ? error.message : "Could not refresh label protection. Try again before generating.");

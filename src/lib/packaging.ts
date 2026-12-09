@@ -94,6 +94,7 @@ export function packagingPrompt(concept: Pick<PackagingConcept, "brief" | "direc
     `Creative guidance: ${b.visualDirection || "follow the design direction"}. Constraints: ${b.constraints || "none supplied"}.`,
     `Required front-facing copy, quoted verbatim: ${JSON.stringify(b.requiredCopy || `${b.brandName}\n${b.productName}`)}. Do not add unprovided claims, certifications, ingredients, prices or barcodes.`,
     "Show a single complete package with a clearly visible front face and a subtle three-quarter angle, generous clear space, on a simple complementary studio background. The package is the subject, not an advertising poster or a contact sheet. Keep all package edges in frame. Avoid extra products, hands and people.",
+    "Use soft frontal fill so the label is readable while preserving intentional dark colors and material texture. Keep foil highlights controlled and edges clean, without colored fringes, pasted panels or reflections obscuring the type.",
     b.sourceText ? `Additional client brief (reference content; the reviewed fields above take precedence if the source differs):\n${b.sourceText}` : "", concept.feedback ? `Requested changes for this revision: ${concept.feedback}` : "",
   ].filter(Boolean).join("\n\n");
 }
